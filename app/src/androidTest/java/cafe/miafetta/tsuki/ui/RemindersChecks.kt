@@ -36,7 +36,7 @@ internal object RemindersChecks {
 
     // "通知提醒": the master switch is the page's only switch and shows the fixture's state (off); no status group while
     // off, no role group; the account's row, which opens its page, alone in the accounts card under the platform's
-    // account title, with its name and [summary]; then 后台运行, whose card holds only 应用信息, with the note right
+    // account title, with its name and [summary]; then 后台运行, whose card holds only 自启动与省电设置, with the note right
     // after that card, outside it, and nothing after the note.
     fun main(page: SemanticsNode, accountId: String, name: String, summary: String) {
         val switches = page.outermost(setOf(Role.Switch))
@@ -56,7 +56,7 @@ internal object RemindersChecks {
         check(order.none { it < 0 } && order == order.sorted()) { "Page order is $order" }
         check("后台运行" in page.texts()) { "后台运行 group title missing" }
         val background = nodes.first { it.tag == BACKGROUND }
-        check(background.texts() == listOf("应用信息")) { "后台运行 card holds ${background.texts()}" }
+        check(background.texts() == listOf("自启动与省电设置")) { "后台运行 card holds ${background.texts()}" }
         val siblings = checkNotNull(background.parent) { "后台运行 card has no parent" }.children
         val after = siblings.drop(siblings.indexOfFirst { it.id == background.id } + 1)
         check(after.size == 1 && !after.single().text.isNullOrBlank()) { "Below the 后台运行 card: ${after.map { it.text }}" }

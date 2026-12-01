@@ -26,7 +26,7 @@ class ReminderRolesTest {
         val twin = UiRole("b", "", "000000002", "测试博士 · B服 · 000000002")
         val sameNameOtherGame = UiRole("a", "", "1~000000012", "测试博士", SklandGame.ENDFIELD.providerId, "官服")
         val options = ReminderRoles.options(listOf(doctor, twin, sameNameOtherGame))
-        assertEquals(listOf("测试博士（明日方舟）官服 UID 000000001", "测试博士（明日方舟）B服 UID 000000002", "测试博士（终末地）"),
+        assertEquals(listOf("测试博士（明日方舟） 官服 UID 000000001", "测试博士（明日方舟） B服 UID 000000002", "测试博士（终末地）"),
             options.map { it.label })
         assertTrue(options.none { "·" in it.label })
     }

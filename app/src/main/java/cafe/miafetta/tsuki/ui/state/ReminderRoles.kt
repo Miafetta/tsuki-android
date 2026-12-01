@@ -18,7 +18,7 @@ internal object ReminderRoles {
         val names = games.map { (role, game) -> "${role.name}（${game.displayName}）" }
         return games.mapIndexed { index, (role, game) ->
             val name = names[index]
-            ReminderRoleOption(role, game, if (names.count { it == name } > 1) "$name${role.server} UID ${role.displayId}" else name)
+            ReminderRoleOption(role, game, if (names.count { it == name } > 1) "$name ${role.server} UID ${role.displayId}" else name)
         }
     }
 }

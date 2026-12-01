@@ -12,7 +12,8 @@ import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun EmptyGuide(onAccount: () -> Unit, title: String = "还没有游戏角色", hint: String? = null) {
+internal fun EmptyGuide(onAccount: () -> Unit, title: String = "还没有游戏角色", hint: String? = null,
+    actionLabel: String = "添加森空岛账号") {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -20,7 +21,7 @@ internal fun EmptyGuide(onAccount: () -> Unit, title: String = "还没有游戏�
             Text(title, style = MiuixTheme.textStyles.title4, textAlign = TextAlign.Center)
             if (hint != null) Text(hint, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            Button(onClick = onAccount, colors = ButtonDefaults.buttonColorsPrimary()) { Text("添加森空岛账号") }
+            Button(onClick = onAccount, colors = ButtonDefaults.buttonColorsPrimary()) { Text(actionLabel) }
         }
     }
 }

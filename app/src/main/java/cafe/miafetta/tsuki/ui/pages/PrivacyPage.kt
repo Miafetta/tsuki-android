@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import cafe.miafetta.tsuki.BuildConfig
 
 // Update the date whenever the content below changes; every statement is checked against the code.
-private const val PrivacyUpdated = "2026 年 11 月 21 日"
+private const val PrivacyUpdated = "2026 年 12 月 1 日"
 
 private val privacySections = listOf(
     InfoSection("我们保存的信息", listOf(
@@ -14,7 +14,7 @@ private val privacySections = listOf(
             "添加账号或更新 Cred 时名称留空的，会自动填入你的${Branding.PLATFORM}昵称，可以修改或清空；名称只保存在本机。" +
             "Cred 加密后保存，不会写入日志或崩溃信息。",
         "角色信息" to "通过${Branding.PLATFORM}获取的明日方舟与明日方舟：终末地角色名称、服务器与 UID。",
-        "游戏数据" to "最近一次同步的理智、任务、基建、活跃度、通行证等数据以及角色头像，用于离线查看、显示小部件和判断提醒。",
+        "游戏数据" to "最近一次同步的理智、任务、基建、活跃度、每周事务、通行证、蚀像寻遗等数据以及角色头像，用于离线查看、显示小部件和判断提醒。",
         "小部件配置" to "每个小部件绑定的角色与配色。",
         "提醒设置" to "通知提醒的开关、为各角色设置的提醒项目与阈值，以及已提醒的记录和后台检查的时间。" +
             "只保存在本机，不参与备份。",
@@ -40,7 +40,7 @@ private val privacySections = listOf(
             "开启通知提醒后，Tsuki 会在后台为设置了提醒的角色定时检查：" +
             "按各提醒项目的预计时间，并约每 3 小时校准一次，同一角色两次后台检查至少间隔 30 分钟，系统可能推迟执行；" +
             "关闭通知提醒或系统通知时不做这些检查。同一角色 20 秒内不重复请求，不会自动签到。",
-        "网络异常" to "断网、授权失效或服务器异常时，继续显示上次同步的数据。")),
+        "网络异常" to "断网、授权已失效或服务器异常时，继续显示上次同步的数据。")),
     InfoSection("存储与安全", listOf(
         "存储位置" to "所有数据保存在应用的私有目录中，其他应用无法读取。",
         "加密" to "Cred 使用 AES-256-GCM 加密，密钥由 Android Keystore 保管，无法从设备中导出。",
@@ -54,11 +54,11 @@ private val privacySections = listOf(
         "开机后恢复" to "设备重启后恢复已安排的提醒检查。")),
     InfoSection("数据的保留与删除", listOf(
         "保留期限" to "数据保存在本机，直到你删除账号或卸载应用。",
-        "删除账号" to "删除该账号的 Cred 与角色缓存，以及该账号各角色的提醒设置与记录，并解除相关小部件的绑定，" +
+        "删除账号" to "删除该账号的 Cred 与角色数据，以及该账号各角色的提醒设置与记录，并解除相关小部件的绑定，" +
             "其他账号不受影响。",
         "卸载应用" to "所有本地数据随应用一并删除。")),
     InfoSection("说明的更新", listOf(
-        "变更方式" to "本说明随应用版本更新，内容变化时会修改上方的更新日期。",
+        "变更方式" to "本说明随应用版本更新，内容变化时会同步更新本页顶部的更新日期。",
         "联系我们" to "如有疑问，可在 Tsuki 的开源仓库提交 Issue；安全问题请通过仓库的私密漏洞报告提交。")))
 
 @Composable

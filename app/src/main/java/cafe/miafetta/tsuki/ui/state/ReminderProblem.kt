@@ -17,7 +17,7 @@ internal sealed interface ReminderProblem {
     }
 
     data class ChannelOff(val game: SklandGame) : ReminderProblem {
-        override val title get() = "${game.displayName}的通知已关闭"
+        override val title get() = "${game.displayName}通知未开启"
     }
 
     companion object {

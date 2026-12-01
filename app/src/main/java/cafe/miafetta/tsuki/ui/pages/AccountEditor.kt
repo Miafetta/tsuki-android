@@ -12,16 +12,27 @@ import cafe.miafetta.tsuki.ui.glass.GlassIconButton
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.icon.extended.*
 import top.yukonga.miuix.kmp.preference.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -35,9 +46,9 @@ private val FormSpacing = 8.dp
 // Typing restarts the wait, so the nickname is read only for a Cred left unchanged this long.
 private const val NAME_LOOKUP_DELAY_MILLIS = 800L
 // How to obtain a Cred by hand; the key and page follow SklandWebLogin, which reads the same entry.
-private val CredHint = "推荐使用上方的网页登录。也可以在电脑浏览器登录${Branding.PLATFORM}网页版（www.skland.com），" +
-    "按 F12 打开开发者工具，在“应用（Application）→ 本地存储（Local Storage）”中复制 SK_OAUTH_CRED_KEY 的值。" +
-    "只填写 Cred 本身，不要填写密码或完整的 Cookie。"
+private val CredSummary = "Cred 是${Branding.PLATFORM}的登录凭据，推荐使用网页登录自动获取。请仅填写 Cred，不要填写密码或完整 Cookie。"
+private val ManualCredGuide = "在电脑浏览器中登录${Branding.PLATFORM}网页版（www.skland.com），按 F12 打开开发者工具，" +
+    "在“应用（Application）”下的“本地存储（Local Storage）”中复制 SK_OAUTH_CRED_KEY 的值。"
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,6 +78,7 @@ internal fun AccountEditor(activity: Activity, busy: Boolean, error: String,
         draft.clear()
         onDismiss()
     }
+    val updating = draft.accountId != null
     // Local checks are reported as a system toast; a failed platform verification stays inline below the form. The Cred
     // stays in the in-memory draft until the account is added, so a failed attempt can be corrected instead of retyped.
     // When updating an account, a blank Cred keeps the stored one.
@@ -75,9 +87,9 @@ internal fun AccountEditor(activity: Activity, busy: Boolean, error: String,
         val name = draft.name.trim()
         val cred = draft.cred.trim()
         val problem = when {
-            name.length > NAME_LIMIT -> "账号名称最多 $NAME_LIMIT 个字符。"
-            cred.isEmpty() && draft.accountId != null -> null
-            !cred.matches(CredPattern) -> "请填写有效的 Cred。"
+            name.length > NAME_LIMIT -> "账号名称最多 $NAME_LIMIT 个字"
+            cred.isEmpty() && updating -> null
+            !cred.matches(CredPattern) -> "Cred 格式无效，请检查后重试"
             else -> null
         }
         if (problem != null) {
@@ -90,7 +102,7 @@ internal fun AccountEditor(activity: Activity, busy: Boolean, error: String,
     fun paste() {
         if (!ready) return
         val text = clipboardText(activity)?.trim()
-        if (text.isNullOrEmpty()) onMessage("剪贴板里没有可粘贴的内容。") else draft.cred = text
+        if (text.isNullOrEmpty()) onMessage("剪贴板为空") else draft.cred = text
     }
     fun leave(target: () -> Unit) {
         if (!ready) return
@@ -100,8 +112,9 @@ internal fun AccountEditor(activity: Activity, busy: Boolean, error: String,
     }
     PredictiveBackHandler(enabled = show && (busy || imeVisible), onProgress = { events -> events.collect {} },
         onCommit = { if (!busy) keyboard?.hide() }, onCancel = {})
-    SecondaryScaffold("添加账号", blurEnabled, show && pageProgress >= .999f, ::dismiss, backEnabled = enabled,
-        modifier = Modifier.imePadding().testTag("account-editor-page"), spacing = FormSpacing, actions = { progress ->
+    SecondaryScaffold(if (updating) "更新账号" else "添加账号", blurEnabled, show && pageProgress >= .999f, ::dismiss,
+        backEnabled = enabled, modifier = Modifier.imePadding().testTag("account-editor-page"), spacing = FormSpacing,
+        actions = { progress ->
             GlassIconButton(onClick = ::save, enabled = enabled, progress = progress) { Icon(MiuixIcons.Ok, "保存") }
         }) {
         AccountForm(draft, enabled, error, ::save, onPlatform = { leave(onPlatform) },
@@ -118,6 +131,7 @@ private fun clipboardText(context: Context): String? {
 @Composable
 private fun AccountForm(draft: AccountDraft, enabled: Boolean, error: String,
     onSave: () -> Unit, onPlatform: () -> Unit, onWebLogin: () -> Unit, onPaste: () -> Unit) {
+    val updating = draft.accountId != null
     Column(Modifier.padding(horizontal = 12.dp)) {
         Card {
             ArrowPreference(title = "平台", startAction = { AppLogo(platform = true, size = 40) },
@@ -131,15 +145,39 @@ private fun AccountForm(draft: AccountDraft, enabled: Boolean, error: String,
             singleLine = true, enabled = enabled)
     }
     CredField(draft, enabled, onWebLogin, onPaste)
-    MutedText(CredHint, Modifier.padding(horizontal = 28.dp))
+    MutedText(CredSummary, Modifier.padding(horizontal = 28.dp))
+    ManualCredDisclosure(enabled)
     Button(onClick = onSave, enabled = enabled, colors = ButtonDefaults.buttonColorsPrimary(),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp)) { Text("验证并添加") }
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp)) {
+        Text(if (updating) "验证并保存" else "验证并添加")
+    }
     if (error.isNotEmpty()) Text(error, Modifier.padding(horizontal = 28.dp),
         style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error)
 }
 
+@Composable
+private fun ManualCredDisclosure(enabled: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "cred-guide-arrow")
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            .clickable(enabled = enabled, role = Role.Button) { expanded = !expanded }
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("如何手动获取 Cred", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
+            Icon(MiuixIcons.Basic.ArrowRight, null,
+                Modifier.size(8.dp, 13.dp).graphicsLayer { rotationZ = rotation },
+                tint = MiuixTheme.colorScheme.primary)
+        }
+        AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            MutedText(ManualCredGuide, Modifier.padding(horizontal = 28.dp, vertical = 4.dp))
+        }
+    }
+}
+
 // The Cred is hidden by default; the trailing buttons paste from the clipboard and toggle visibility (C9). When updating,
-// the stored Cred is never shown: the field starts empty and its placeholder says that blank keeps it.
+// the stored Cred is never shown: the field starts empty and its helper text says that blank keeps it.
 @Composable
 private fun CredField(draft: AccountDraft, enabled: Boolean, onWebLogin: () -> Unit, onPaste: () -> Unit) {
     var visible by rememberSaveable { mutableStateOf(false) }
@@ -151,7 +189,7 @@ private fun CredField(draft: AccountDraft, enabled: Boolean, onWebLogin: () -> U
                 modifier = Modifier.testTag("account-web-login"))
         }
         TextField(draft.cred, { draft.cred = it }, Modifier.testTag("account-cred"), colors = fieldColors(),
-            label = if (updating) "留空则不修改当前 Cred" else "Cred", useLabelAsPlaceholder = updating,
+            label = "Cred", useLabelAsPlaceholder = false,
             singleLine = true, enabled = enabled,
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -163,6 +201,7 @@ private fun CredField(draft: AccountDraft, enabled: Boolean, onWebLogin: () -> U
                     }
                 }
             })
+        if (updating) MutedText("留空则保留当前 Cred 不变", Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
     }
 }
 

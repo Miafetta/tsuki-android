@@ -25,11 +25,11 @@ class ReminderProblemTest {
         val problems = ReminderProblem.of(true, ReminderSystemStatus(true, mapOf(SklandGame.ARKNIGHTS to null,
             SklandGame.ENDFIELD to off)))
         assertEquals(listOf(ReminderProblem.ChannelOff(SklandGame.ENDFIELD)), problems)
-        assertEquals("终末地的通知已关闭", problems.single().title)
+        assertEquals("终末地通知未开启", problems.single().title)
         assertTrue(ReminderProblem.of(true, ReminderSystemStatus(true, emptyMap())).isEmpty())
         val both = ReminderProblem.of(true, ReminderSystemStatus(false, mapOf(SklandGame.ARKNIGHTS to off,
             SklandGame.ENDFIELD to off)))
-        assertEquals(listOf("通知权限未开启", "明日方舟的通知已关闭", "终末地的通知已关闭"), both.map { it.title })
+        assertEquals(listOf("通知权限未开启", "明日方舟通知未开启", "终末地通知未开启"), both.map { it.title })
     }
 
     @Test fun nothingIsShownWhileRemindersAreOff() {

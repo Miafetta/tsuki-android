@@ -26,23 +26,26 @@ internal val AppController.previews get() = WidgetPreviews(previewRender, previe
 
 internal fun LazyListScope.appPages(visiblePage: Int, controller: AppController, activity: Activity, blur: Boolean) {
     when (visiblePage) {
-        AppPage.OVERVIEW -> appOverview(controller, activity)
-        AppPage.WIDGETS -> appWidgets(controller, activity)
+        AppPage.OVERVIEW -> appOverview(controller)
+        AppPage.WIDGETS -> appWidgets(controller)
         AppPage.ME -> appMe(controller, activity, blur)
     }
 }
 
-private fun LazyListScope.appOverview(controller: AppController, activity: Activity) = with(controller) {
+private fun LazyListScope.appOverview(controller: AppController) = with(controller) {
     val failure = state.data.failure?.takeIf { state.dataKey == selected?.key && it != RefreshFailure.RATE_LIMIT }
-        ?.let { activity.getString(failureMessage(it.name)) }.orEmpty()
+        ?.let { shortFailureText(it.name) }.orEmpty()
     homePage(gameRoles, selected, homeSnapshot, ::selectRole, {
         page = AppPage.ME
         addAccount()
-    }, failure, previews, portraitLoad, selectedGame, state.accounts.isNotEmpty())
+    }, failure, previews, portraitLoad, selectedGame, state.accounts.size, onUpdateAccount = {
+        page = AppPage.ME
+        if (state.accounts.size == 1) addAccount(updating = state.accounts.single())
+    })
 }
 
-private fun LazyListScope.appWidgets(controller: AppController, activity: Activity) = with(controller) {
-    widgetPage(activity, state.widgets, homeSnapshot, catalog, previews, selected?.key.orEmpty(), page == AppPage.WIDGETS,
+private fun LazyListScope.appWidgets(controller: AppController) = with(controller) {
+    widgetPage(state.widgets, homeSnapshot, catalog, previews, selected?.key.orEmpty(), page == AppPage.WIDGETS,
         { catalog = it }, selectedGame, catalogSnapshots) { widget, chosenTheme, game ->
         state.error = ""
         configSheet = widget?.let { ConfigSheet.Edit(it.id, chosenTheme, it.provider == FakeArknightsAdapter.ID) }
@@ -58,10 +61,14 @@ private fun LazyListScope.appMe(controller: AppController, activity: Activity, b
         onUpdate = { addAccount(updating = it) },
         onDelete = { account ->
             val count = state.widgets.count { it.accountId == account.id }
-            val target = if (account.name.isBlank()) "这个${Branding.PLATFORM}账号" else "「${account.name}」"
-            confirmation = Confirmation("删除账号",
-                "将删除${target}的 Cred 及 ${account.roles.size} 个角色的缓存，并解除 $count 个小部件的绑定。桌面上的这些小部件会显示为未配置，可以手动移除。",
-                Storage.LOGOUT, Bundle().apply { putString(Storage.ACCOUNT_ID, account.id) })
+            val target = if (account.name.isBlank()) "这个${Branding.PLATFORM}账号" else "“${account.name}”"
+            val title = if (account.name.isBlank()) "删除这个${Branding.PLATFORM}账号？" else "删除“${account.name}”？"
+            val summary = if (count == 0) {
+                "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，之后可以重新添加。"
+            } else {
+                "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，并解除 $count 个小部件的绑定。桌面上的这些小部件将显示为未配置，需手动移除。"
+            }
+            confirmation = Confirmation(title, summary, Storage.LOGOUT, Bundle().apply { putString(Storage.ACCOUNT_ID, account.id) })
         }, onPrivacy = { nav.push(AppRoute.Privacy) }, onLicenses = { nav.push(AppRoute.Licenses) },
         onReminders = { nav.push(AppRoute.Reminders) },
         onSimulation = {
@@ -70,7 +77,7 @@ private fun LazyListScope.appMe(controller: AppController, activity: Activity, b
         },
         onProbe = { pin(Bundle().apply { putBoolean("probe", true) }) },
         onReset = {
-            confirmation = Confirmation("重置森空岛账号存储", "将清除所有账号的 Cred、角色缓存和小部件绑定，之后需要重新添加账号。桌面上的小部件需手动移除。",
+            confirmation = Confirmation("清空所有账号数据？", "将清除所有账号的 Cred、角色数据和小部件绑定，之后需要重新添加账号。桌面上的小部件需手动移除。",
                 Storage.RESET_ACCOUNTS, Bundle())
         },
         showTools = BuildConfig.DEBUG && activity.intent.getBooleanExtra("diagnostics", false),

@@ -31,7 +31,7 @@ class ReminderTrainingTest : ReminderFixture() {
         assertStatuses(listOf(NOT_MET, NOTIFIED, MET, NOT_MET, NOT_MET, NOTIFIED), decisions)
         assertEquals(dueAt, decisions[0].expectedAt)
         val notice = decisions[1].notice!!
-        assertEquals("训练室专精训练已完成", notice.body)
+        assertEquals("训练室专精已完成", notice.body)
         assertTrue(notice.estimated)
         assertEquals(ROUND_A, notice.round)
         assertEquals(ROUND_A, decisions[1].record.firedRound)

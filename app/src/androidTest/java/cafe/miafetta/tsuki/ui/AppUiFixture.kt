@@ -62,7 +62,7 @@ internal fun AppUiVerification.FixtureApp(host: MainActivity, redesignV4: String
                         0 -> homePage(roles, roles.getOrNull(selectedRole.intValue) ?: roles.firstOrNull(), homeSnapshot,
                             { selectedRole.intValue = roles.indexOf(it) }, {}, previews = previews(),
                             portraits = TrainingPortraitSource(host)::load)
-                        1 -> widgetPage(host, if (emptyState.value) emptyList()
+                        1 -> widgetPage(if (emptyState.value) emptyList()
                             else listOf(UiWidget(1, role.accountId, role.id, role.provider, "LIGHT", snapshot, "", false)),
                             snapshot, catalog.intValue, previews(), role.key, page.intValue == 1,
                             { catalog.intValue = it }) { widget, chosenTheme, _ ->
@@ -98,7 +98,7 @@ private fun AppUiVerification.fixtureRefresh(host: MainActivity, redesignV4: Str
 
 @Composable
 private fun AppUiVerification.FixtureOverlays(host: MainActivity, roles: List<UiRole>, homeSnapshot: WidgetSnapshot) {
-    ConfirmationDialog(Confirmation("删除账号", "删除测试账号及其角色和关联部件绑定。",
+    ConfirmationDialog(Confirmation("删除账号？", "将删除测试账号及其角色和桌面小部件绑定。",
         cafe.miafetta.tsuki.StorageContract.LOGOUT, android.os.Bundle()),
         deleting.value, "", false, { deleting.value = false },
         { error("Deletion must never be confirmed by UI verification") })

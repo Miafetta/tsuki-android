@@ -9,7 +9,7 @@
 - `AndroidManifest.xml` 中的 Activity、Provider、Receiver、Service 以及被 `PendingIntent`／`ComponentName`／`tsuki://` 深链引用的类：不移动、不改名。需要调整职责时，原类保留为薄壳。提醒任务 `ReminderJob` 是持久任务，系统在重启和应用更新后按组件名恢复它，所以同样适用。
 - 已发出的通知里的 `PendingIntent` 会跨应用更新保留：`ReminderLaunch` 的 extras 键与 `MainActivity` 对它们的解析保持兼容。提醒的通知渠道 ID（`ReminderNotifications.channelId`）发布后不改，用户对声音与振动的设置按渠道 ID 保存。
 - `app/widget-resource-ids.txt` 与 `--stable-ids`：资源名和编号保持含义，已删除的编号不复用。只有钉入的条目编号固定；未钉资源的编号会随新增资源移动，所以 RemoteViews 布局与动作引用的资源（含被布局引用的 `strings.xml` 条目）都必须钉入。HyperOS 桌面会沿用已放置部件中同一编号的位图（PNG），应用更新后也不重新读取，所以重绘位图时要换新资源名，旧名在 `ProbeManifestTest` 的退役清单中保留编号；XML 形状与颜色不受影响。
-- Provider 元数据：`miuiWidgetVersion=57`（应用级、所有部件共用；小部件布局、外观或元数据变化时只升不降）、4×2 尺寸、《明日方舟》浅色／深色两套主题布局、终末地固定深色一套，以及曝光元数据；资源收缩保持关闭。
+- Provider 元数据：`miuiWidgetVersion=58`（应用级、所有部件共用；小部件布局、外观或元数据变化时只升不降）、4×2 尺寸、《明日方舟》浅色／深色两套主题布局、终末地固定深色一套，以及曝光元数据；资源收缩保持关闭。
 - 桌面部件资源：`res/layout/status_widget*.xml`、`endfield_widget*.xml`、`probe_widget.xml`、`res/drawable*/widget_*` 与 `avatar_placeholder_*`、`res/values*/widget_palette.xml`、`res/values*/widget_placeholder.xml`、`colors.xml`、`miuix_widget_tokens.xml`、`widget_endfield_dimens.xml`、`widget_retired_ids.xml`（已退役的 View ID，只为保留编号）、`styles.xml` 中的 `Widget*` 样式、`res/xml/*`，以及 `strings.xml` 中被小部件布局引用的 `status_*` 与 `endfield_*` 条目。
 - 跨进程协议与存储：`StorageContract`（包括提醒操作 `REMINDERS`、`SAVE_REMINDER`、`DELETE_REMINDER`、`SET_REMINDERS_ENABLED`）、`StorageCalls`、`SnapshotJson`，以及 `core/` 的实例存储、角色缓存 schema、协调器和提醒文件（`ReminderStore` 写在 `noBackupFilesDir` 的 `reminders/v1.json`，格式由 `ReminderJson` 定义）。
 
@@ -28,10 +28,10 @@
 ## 3. 凭据与账号数据
 
 - Cred 使用 Android Keystore（AES-256-GCM）加密，保存在不参与备份的目录，原子写入。解密后的账号仅缓存在 `:widgetProvider` 进程内存中；账号文件修改后更新或失效，重置账号时清除。
-- Cred 不进入 saved instance state、日志或崩溃信息；`AccountDraft` 的 Saver 只保存账号名称和正在更新的账号 ID。任何 IPC 操作都不返回 Cred，已保存的 Cred 不读回界面进程。从“更新 Cred”打开编辑页时，Cred 输入框为空，占位文字提示“留空则不修改当前 Cred”；留空提交时，`StorageContract.REVERIFY` 在 `:widgetProvider` 中用已保存的 Cred 重新验证（例如只修改账号名称）；填写新 Cred 提交时，`StorageContract.LOGIN` 同时带上正在更新的账号 ID，新 Cred 必须属于这个账号，属于其他森空岛账号时拒绝，不新增账号，也不改动其他已保存的账号。账号上限、角色归属冲突、账号已删除等账号规则以 `AccountProblem` 的名称作为失败原因返回，编辑页显示对应说明（`accountProblemText`），不显示通用的存储错误。
+- Cred 不进入 saved instance state、日志或崩溃信息；`AccountDraft` 的 Saver 只保存账号名称和正在更新的账号 ID。任何 IPC 操作都不返回 Cred，已保存的 Cred 不读回界面进程。从“更新 Cred”打开编辑页时，Cred 输入框为空，下方提示“留空则保留当前 Cred 不变”；留空提交时，`StorageContract.REVERIFY` 在 `:widgetProvider` 中用已保存的 Cred 重新验证（例如只修改账号名称）；填写新 Cred 提交时，`StorageContract.LOGIN` 同时带上正在更新的账号 ID，新 Cred 必须属于这个账号，属于其他森空岛账号时拒绝，不新增账号，也不改动其他已保存的账号。账号上限、角色归属冲突、账号已删除等账号规则以 `AccountProblem` 的名称作为失败原因返回，编辑页显示对应说明（`actionFailureText` / `accountProblemText`），不显示通用的小部件存储错误。
 - 迟到的请求不能覆盖新的绑定，也不能恢复已删除的角色（核对身份归属与请求代数）。
 - 删除账号、重置存储和添加到桌面都保留明确的确认流程与忙碌保护。
-- 应用内自动取得 Cred 只有一种方式：网页登录页（`WebLoginPage`）在应用内网页中打开森空岛官方页面，由用户在官方页面完成登录和人机验证；Tsuki 只从当前官方页面读取一次 Cred（起始页、域名与存储键集中在 `SklandWebLogin`），回填到添加页的输入框，由用户确认后再提交验证；读取后随即清除网页的 Cookie、存储、缓存与历史。添加页可以用一段说明文字写明手动获取 Cred 的方法（在电脑浏览器的开发者工具中，复制官方网页本地存储里的同一个键），但不在应用内实现其他获取途径。离开页面时再清除一次；旋转等配置变化除外，登录中途进程被杀时，下次启动按标记文件清除。
+- 应用内自动取得 Cred 只有一种方式：网页登录页（`WebLoginPage`）在应用内网页中打开森空岛官方页面，由用户在官方页面完成登录和人机验证；Tsuki 只从当前官方页面读取一次 Cred（起始页、域名与存储键集中在 `SklandWebLogin`），回填到添加页的输入框，由用户确认后再提交验证；读取后随即清除网页的 Cookie、存储、缓存与历史。添加页可以用一句说明与可展开说明写明手动获取 Cred 的方法（在电脑浏览器的开发者工具中，复制官方网页本地存储里的同一个键），但不在应用内实现其他获取途径。离开页面时再清除一次；旋转等配置变化除外，登录中途进程被杀时，下次启动按标记文件清除。
 - Tsuki 不读取、不保存账号密码、验证码和通行证 token；原生界面不提供账号、密码或验证码输入；不绕过人机验证。官方网站对手机只提供下载页，所以网页登录请求电脑版页面：User-Agent 改为同一 Chrome 主版本的桌面写法，等同浏览器的“桌面版网站”开关；除此之外不改动、不伪造设备指纹或其他设备信息。电脑版页面把 viewport 锁成手机宽度、禁止缩放，固定顶栏里的登录按钮在手机上看不到，所以只改写官方页面的 viewport 标签（宽度 1200，允许缩放），每次加载缩小一次以适应屏幕宽度；页面其他内容一律不改。
 - 电脑版在弹窗中登录，页面不一定跳转，因此登录页打开期间每秒在本机读取一次当前官方页面存储中的 Cred 键，取得后停止。这是本地读取，不发请求，不属于 §2 所说的轮询。
 - 网页登录的 WebView 只在主进程使用：不添加 JavaScript 接口；主框架导航只放行 `SklandWebLogin` 白名单中的 https 域名，其他一律拦截，不转交外部应用；禁用文件与内容访问、多窗口、地理位置和混合内容，不处理下载，`isSaveEnabled = false`。

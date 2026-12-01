@@ -8,9 +8,9 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import android.app.Application
 import cafe.miafetta.tsuki.core.*
+import cafe.miafetta.tsuki.actionFailureText
+import cafe.miafetta.tsuki.appFailureText
 import cafe.miafetta.tsuki.storageCall
-import cafe.miafetta.tsuki.accountProblemText
-import cafe.miafetta.tsuki.failureMessage
 import cafe.miafetta.tsuki.providers.SklandArknightsAdapter
 import cafe.miafetta.tsuki.providers.SklandGame
 import androidx.lifecycle.viewModelScope
@@ -27,7 +27,6 @@ import org.json.JSONObject
 internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNotifier(context),
     private val call: (String, Bundle) -> Bundle = { method, extras -> context.applicationContext.storageCall(method,
         extras) }) : AndroidViewModel(context.applicationContext as Application) {
-    private val context get() = getApplication<Application>()
     var accounts by mutableStateOf(emptyList<UiAccount>())
     var widgets by mutableStateOf(emptyList<UiWidget>())
     var choices by mutableStateOf(emptyList<UiRole>())
@@ -76,7 +75,7 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         try {
             val result = withContext(Dispatchers.IO) { call(Storage.OVERVIEW, Bundle()) }
             if (result.getBoolean(Storage.ERROR)) {
-                messages.send(context.getString(failureMessage(result.getString(Storage.FAILURE))))
+                appFailureText(result.getString(Storage.FAILURE)).takeIf { it.isNotEmpty() }?.let(messages::send)
                 return@withLock
             }
             // Parsing, including widget snapshots, stays off the main thread; only the state assignment runs there.
@@ -92,8 +91,8 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
             accounts = loadedAccounts
             widgets = loadedWidgets
             choices = loadedChoices
-        } catch (_: org.json.JSONException) { messages.send("数据读取失败，请重试") }
-        catch (_: IllegalArgumentException) { messages.send("数据读取失败，请重试") }
+        } catch (_: org.json.JSONException) { messages.send("本地数据读取失败，请重试") }
+        catch (_: IllegalArgumentException) { messages.send("本地数据读取失败，请重试") }
         finally {
             if (currentCoroutineContext().isActive) {
                 loaded = true
@@ -129,7 +128,7 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
             if (refresh) messages.send(text) else readFailures.send(role, text)
         }
         if (result.getBoolean(Storage.ERROR)) {
-            reportFailure(context.getString(failureMessage(result.getString(Storage.FAILURE))))
+            appFailureText(result.getString(Storage.FAILURE)).takeIf { it.isNotEmpty() }?.let(::reportFailure)
             return
         }
         try {
@@ -142,11 +141,9 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
             data = parsed
             shownData[role.key] = parsed
             readFailures.clear()
-            if (refresh) data.failure?.takeIf { it != RefreshFailure.RATE_LIMIT }?.let {
-                messages.send(context.getString(failureMessage(it.name)))
-            }
-        } catch (_: org.json.JSONException) { reportFailure("缓存数据已损坏，请刷新") }
-        catch (_: IllegalArgumentException) { reportFailure("缓存数据已损坏，请刷新") }
+            if (refresh) data.failure?.let { appFailureText(it.name) }?.takeIf { it.isNotEmpty() }?.let(messages::send)
+        } catch (_: org.json.JSONException) { reportFailure("本地数据异常，请刷新") }
+        catch (_: IllegalArgumentException) { reportFailure("本地数据异常，请刷新") }
     }
 
     suspend fun previewSnapshot(role: UiRole): WidgetSnapshot? = withContext(Dispatchers.IO) {
@@ -175,7 +172,7 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
             val result = withContext(Dispatchers.IO) { call(method, extras) }
             if (result.getBoolean(Storage.ERROR)) {
                 val failure = result.getString(Storage.FAILURE)
-                val message = accountProblemText(failure) ?: context.getString(failureMessage(failure))
+                val message = actionFailureText(method, failure)
                 if (inlineError) error = message else messages.send(message)
                 false
             } else {

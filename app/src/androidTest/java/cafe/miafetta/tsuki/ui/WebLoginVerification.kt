@@ -47,19 +47,19 @@ internal fun AppUiVerification.verifyWebLogin(host: MainActivity, folder: File):
         check(cookiePresent() && markerExists() && localValue(recreated) == "\"1\"") { "Session lost on recreation" }
         verifyLoadFailure(recreated, folder)
         click("返回")
-        awaitPane(recreated, "添加账号")
+        awaitPane(recreated, "更新账号")
         awaitWiped()
         preferences.edit(commit = true) { putString("theme", "DARK") }
         val dark = recreate(recreated)
-        awaitPane(dark, "添加账号")
+        awaitPane(dark, "更新账号")
         openWebLogin(dark, folder, "dark")
         check(!cookiePresent() && localValue(dark) == "null") { "Web data survived leaving the page" }
         shell("input keyevent BACK")
-        awaitPane(dark, "添加账号")
+        awaitPane(dark, "更新账号")
         awaitWiped()
         shell("input keyevent BACK")
         hostRunner.settleUi()
-        return "PASS: paste and Update placeholder; official page light/dark; in-page back; session kept on recreation " +
+        return "PASS: paste and Update helper; official page light/dark; in-page back; session kept on recreation " +
             "and wiped on leaving; load failure and retry; re-entry starts clean"
     } finally {
         preferences.edit(commit = true) { if (theme == null) remove("theme") else putString("theme", theme) }
@@ -90,8 +90,8 @@ private fun AppUiVerification.openUpdateEditor(host: MainActivity) {
     click("账号菜单")
     hostRunner.settleAccessibility()
     click("更新 Cred")
-    awaitPane(host, "添加账号")
-    check(find("留空则不修改当前 Cred", exact = true) != null) { "Update placeholder missing" }
+    awaitPane(host, "更新账号")
+    check(find("留空则保留当前 Cred 不变", exact = true) != null) { "Update helper missing" }
     check(credText(host).isEmpty()) { "Update must not prefill the stored Cred" }
 }
 
@@ -109,7 +109,7 @@ private fun AppUiVerification.verifyPaste(host: MainActivity, clipboard: Clipboa
         checkNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action).invoke(AnnotatedString(""))
     }
     frames(host)
-    check(credText(host).isEmpty() && find("留空则不修改当前 Cred", exact = true) != null)
+    check(credText(host).isEmpty() && find("留空则保留当前 Cred 不变", exact = true) != null)
 }
 
 private fun AppUiVerification.openWebLogin(host: Activity, folder: File, name: String) {
@@ -150,7 +150,7 @@ private fun AppUiVerification.verifyLoadFailure(host: Activity, folder: File) {
     framesUntilLong(host) { find("重试", exact = true) != null }
     capture(folder, "web-login-failure")
     click("重试")
-    framesUntilLong(host) { find("网页加载失败，请检查网络后重试。", exact = true) != null }
+    framesUntilLong(host) { find("网页加载失败，请检查网络", exact = true) != null }
     runOnMainSync { view.loadUrl(SklandWebLogin.START_URL) }
     awaitOfficialPage(host)
     framesUntilLong(host) { find("重试", exact = true) == null }

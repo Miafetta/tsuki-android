@@ -27,7 +27,7 @@ class ReminderOptionsTest {
         val arknights = ReminderOptions.rows(SklandGame.ARKNIGHTS)
         assertEquals(listOf("arknights.sanity", "arknights.drones", "arknights.dormitory_rest", "arknights.trading",
             "arknights.manufacture", "arknights.training", "arknights.recruit"), arknights.map { it.metricId })
-        assertEquals(listOf("理智", "无人机", "休息进度", "订单进度", "制造进度", "训练室专精训练完成", "公开招募全部完成"),
+        assertEquals(listOf("理智", "无人机", "休息进度", "订单进度", "制造进度", "训练室专精完成", "公开招募全部完成"),
             arknights.map(ReminderOptions::title))
         val endfield = ReminderOptions.rows(SklandGame.ENDFIELD)
         assertEquals(listOf("endfield.sanity", "endfield.daily_activation", "endfield.weekly_mission", "endfield.pass_level"),
@@ -63,7 +63,7 @@ class ReminderOptionsTest {
     @Test fun onlyTheTwoSingleModeMetricsAreSwitches() {
         val switches = SklandGame.entries.flatMap { ReminderOptions.rows(it) }.filter(ReminderOptions::isSwitch)
         assertEquals(listOf("arknights.training", "arknights.recruit"), switches.map { it.metricId })
-        assertEquals(listOf("训练室专精训练完成", "公开招募全部完成"), switches.map(ReminderOptions::title))
+        assertEquals(listOf("训练室专精完成", "公开招募全部完成"), switches.map(ReminderOptions::title))
         assertEquals("理智", ReminderOptions.title(capability("endfield.sanity")))
     }
 
@@ -73,7 +73,7 @@ class ReminderOptionsTest {
         assertEquals(listOf(VALUE), ReminderOptions.conditions(sanity, null))
         // "0/0" is no limit to be full of either.
         assertEquals(listOf(VALUE), ReminderOptions.conditions(sanity, 0))
-        assertEquals(listOf("已满时提醒", "达到百分比时提醒", "达到数值时提醒"),
+        assertEquals(listOf("已满时", "达到百分比", "达到数值"),
             ReminderOptions.conditions(sanity, 135).map(ReminderOptions::conditionLabel))
         // A saved percentage rule keeps its entry while the limit is unknown, so the page still shows it.
         assertEquals(listOf(PERCENT, VALUE), ReminderOptions.conditions(sanity, null, PERCENT))
@@ -88,10 +88,10 @@ class ReminderOptionsTest {
         val sanity = capability("arknights.sanity")
         fun labels(limit: Int?, stored: ReminderMode?) = ReminderOptions.choices(sanity, limit, stored).map(ReminderOptions::choiceLabel)
         assertEquals(listOf(null, FULL, PERCENT, VALUE), ReminderOptions.choices(sanity, 135, null))
-        assertEquals(listOf("关闭", "已满时提醒", "达到百分比时提醒", "达到数值时提醒"), labels(135, null))
-        assertEquals(listOf("关闭", "达到数值时提醒"), labels(null, null))
-        assertEquals(listOf("关闭", "达到百分比时提醒", "达到数值时提醒"), labels(null, PERCENT))
-        assertEquals(listOf("关闭", "达到数值时提醒"), labels(0, VALUE))
+        assertEquals(listOf("关闭", "已满时", "达到百分比", "达到数值"), labels(135, null))
+        assertEquals(listOf("关闭", "达到数值"), labels(null, null))
+        assertEquals(listOf("关闭", "达到百分比", "达到数值"), labels(null, PERCENT))
+        assertEquals(listOf("关闭", "达到数值"), labels(0, VALUE))
         assertEquals(0, ReminderOptions.choices(sanity, 135, null).indexOf(null))
         assertEquals(2, ReminderOptions.choices(sanity, 135, PERCENT).indexOf(PERCENT))
         assertEquals(ReminderOptions.OFF, ReminderOptions.choiceLabel(null))

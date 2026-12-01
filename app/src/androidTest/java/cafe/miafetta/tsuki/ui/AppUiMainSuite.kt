@@ -148,9 +148,9 @@ private fun AppUiVerification.verifyAccountEditor(host: MainActivity, folder: Fi
     editorMessages.clear()
     click("保存")
     frames(host)
-    // The name is optional, so an empty form only reports the missing Cred, as a toast rather than inline text.
-    check(editorMessages.toList() == listOf("请填写有效的 Cred。")) { "Editor messages: $editorMessages" }
-    check(find("请填写有效的 Cred") == null) { "Local validation is still shown inline" }
+    // The name is optional, so an empty form only reports the invalid/missing Cred, as a toast rather than inline text.
+    check(editorMessages.toList() == listOf("Cred 格式无效，请检查后重试")) { "Editor messages: $editorMessages" }
+    check(find("Cred 格式无效") == null) { "Local validation is still shown inline" }
     verifyAccountKeyboard(host, folder, "account-${palette.lowercase()}")
 }
 

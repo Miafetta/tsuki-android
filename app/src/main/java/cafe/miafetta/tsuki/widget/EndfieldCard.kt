@@ -41,7 +41,7 @@ internal object EndfieldCard {
         val marks = context.getString(R.string.endfield_brand_platform) + " " + context.getString(R.string.endfield_brand_game)
         views.setContentDescription(android.R.id.background, listOfNotNull(marks,
             snapshot?.title ?: context.getString(R.string.endfield_unconfigured),
-            "理智 ${cardAmount(sanity)}，$pill", rows, snapshot?.notes?.takeIf { it.isNotEmpty() }?.joinToString("，"),
+            "理智 ${cardAmount(sanity)}，$pill", rows,
             status.takeIf { it.isNotEmpty() }, failure.takeIf { it.isNotEmpty() }, "数据时间 $time").joinToString("。"))
         bindWidgetActions(context, id, views, widgetTapTarget(record, storageError))
         views.setContentDescription(R.id.status_refresh_hit,

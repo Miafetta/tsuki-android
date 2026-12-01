@@ -11,15 +11,15 @@
     <string name="event_exposure">小米曝光广播</string>
     <string name="event_manual">手动刷新</string>
     <string name="event_options">尺寸或选项变化</string>
-    <string name="refresh">点此刷新</string>
+    <string name="refresh">刷新</string>
     <string name="status_widget_name">明日方舟数据工具</string>
     <string name="status_description">查看明日方舟的理智、任务与基建进度</string>
-    <string name="status_unconfigured">点击配置明日方舟</string>
-    <string name="status_storage_error">无法读取小部件设置，请重试</string>
+    <string name="status_unconfigured">配置明日方舟</string>
+    <string name="status_storage_error">小部件数据读取失败</string>
     <string name="status_refresh">刷新</string>
-    <string name="error_auth">授权失效</string>
+    <string name="error_auth">授权已失效</string>
     <string name="error_rate"></string>
-    <string name="error_clock">请校准系统时间后重试</string>
+    <string name="error_clock">请校准系统时间</string>
     <string name="error_data">数据不完整</string>
     <string name="error_network">网络连接失败</string>
     <string name="error_server">服务器异常</string>
@@ -65,10 +65,10 @@
     <!-- Endfield card, after the official 明日方舟：终末地数据工具: one card, always dark like the official widget. -->
     <string name="endfield_widget_name">明日方舟：终末地数据工具</string>
     <string name="endfield_description">查看明日方舟：终末地的理智与任务进度</string>
-    <string name="endfield_unconfigured">点击配置明日方舟：终末地</string>
+    <string name="endfield_unconfigured">配置明日方舟：终末地</string>
     <string name="endfield_loading">正在加载明日方舟：终末地数据</string>
     <string name="endfield_sanity_full">理智已达上限</string>
-    <string name="endfield_tap_configure">点击配置</string>
+    <string name="endfield_tap_configure">前往配置</string>
     <string name="endfield_brand_platform">森空岛</string>
     <string name="endfield_brand_game">终末地</string>
     <string name="endfield_label_sanity">理智</string>

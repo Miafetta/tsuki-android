@@ -175,7 +175,7 @@ private fun AppUiVerification.redesignMePage(host: Activity, folder: File) {
     click("删除账号")
     frames(host)
     assertMenu(false)
-    check(deleting.value && find("删除账号", exact = true) != null && find("删除", exact = true) != null)
+    check(deleting.value && find("删除账号？", exact = true) != null && find("删除", exact = true) != null)
     capture(folder, "11b-delete-confirmation-light")
     click("取消")
     frames(host)

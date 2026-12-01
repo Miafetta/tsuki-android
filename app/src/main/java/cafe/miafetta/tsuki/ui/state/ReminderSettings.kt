@@ -180,9 +180,9 @@ internal class ReminderSettings(private val context: Context, private val calls:
         // enough that the save follows soon after the hand stops.
         const val SAVE_DELAY_MILLIS = 400L
         const val MASTER = "master"
-        const val SAVE_FAILED = "保存失败"
-        const val READ_FAILED = "数据读取失败，请重试"
-        const val SETTINGS_UNAVAILABLE = "无法打开系统设置"
+        const val SAVE_FAILED = "保存失败，请重试"
+        const val READ_FAILED = "提醒设置读取失败，请重试"
+        const val SETTINGS_UNAVAILABLE = "打开系统设置失败"
 
         fun key(role: UiRole, metricId: String) = "${role.key}#$metricId"
     }

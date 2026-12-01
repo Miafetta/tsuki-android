@@ -141,7 +141,7 @@ internal class AppController(
             } finally {
                 state.placing = false
             }
-            if (!accepted) state.messages.send("当前桌面不支持从应用内添加，请在桌面的小部件列表中添加")
+            if (!accepted) state.messages.send("当前桌面不支持从应用内添加，请在桌面小部件列表中添加")
         }
     }
     fun pin(config: Bundle) {

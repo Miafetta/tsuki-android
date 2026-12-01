@@ -13,17 +13,17 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-// A numbered section of a formal information page; each row is a short heading with its explanation.
+// A section of a formal information page; each row is a short heading with its explanation.
 internal data class InfoSection(val title: String, val rows: List<Pair<String, String>>)
 
-// Shared layout of the privacy notice and the open source notice: a document header, numbered sections, closing notes.
+// Shared layout of the privacy notice and the open source notice: a document header, titled sections, closing notes.
 @Composable
 internal fun InfoPage(title: String, onBack: () -> Unit, blurEnabled: Boolean, heading: String, meta: String, intro: String,
     sections: List<InfoSection>, notes: List<String> = emptyList(), extra: @Composable ColumnScope.() -> Unit = {}) {
     val active = rememberNavActive()
     SecondaryScaffold(title, blurEnabled, active, onBack, contentPadding = PaddingValues(horizontal = 12.dp)) {
         InfoHeader(heading, meta, intro)
-        sections.forEachIndexed { index, section -> InfoSectionCard(index + 1, section) }
+        sections.forEach { InfoSectionCard(it) }
         extra()
         notes.forEach { note ->
             Text(note, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MiuixTheme.textStyles.footnote1,
@@ -46,8 +46,8 @@ private fun InfoHeader(heading: String, meta: String, intro: String) {
 }
 
 @Composable
-private fun InfoSectionCard(number: Int, section: InfoSection) {
-    TsukiSmallTitle("$number. ${section.title}")
+private fun InfoSectionCard(section: InfoSection) {
+    TsukiSmallTitle(section.title)
     Card(Modifier.fillMaxWidth()) {
         section.rows.forEach { (name, summary) -> BasicComponent(title = name, summary = summary) }
     }

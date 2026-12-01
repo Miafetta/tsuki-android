@@ -27,7 +27,7 @@ class ReminderAccountsTest {
     @Test fun anAccountPageListsItsRolesGameByGame() {
         val options = ReminderAccounts.options(account)
         assertEquals(listOf(doctor.key, twin.key, admin.key), options.map { it.key })
-        assertEquals(listOf("测试博士（明日方舟）官服 UID 000000001", "测试博士（明日方舟）B服 UID 000000002", "测试管理员（终末地）"),
+        assertEquals(listOf("测试博士（明日方舟） 官服 UID 000000001", "测试博士（明日方舟） B服 UID 000000002", "测试管理员（终末地）"),
             options.map { it.label })
         assertEquals(listOf(SklandGame.ARKNIGHTS, SklandGame.ARKNIGHTS, SklandGame.ENDFIELD), options.map { it.game })
         // Another account's role of the same name does not count as a twin.

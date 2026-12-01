@@ -55,19 +55,23 @@ internal fun ConfigEditor(activity: Activity, roles: List<UiRole>, current: UiWi
     show: Boolean = true, onDismissFinished: (() -> Unit)? = null, showTools: Boolean = false,
     widgetId: Int = -1, initialTheme: String = "LIGHT", overviewPreview: Pair<String, WidgetSnapshot?>? = null,
     game: String = Branding.GAME_ID, initialRoleKeys: Map<String, String> = emptyMap(),
-    initialSnapshots: Map<String, Pair<String, WidgetSnapshot?>> = emptyMap()) {
+    initialSnapshots: Map<String, Pair<String, WidgetSnapshot?>> = emptyMap(),
+    onManageAccounts: () -> Unit = onAccounts, hasAccounts: Boolean = roles.isNotEmpty()) {
     if (isNewWidget(current, widgetId) && !showTools) {
-        ConfigEditorPager(roles, busy, error, onDismiss, onAccounts, onSave, previews, previewSnapshot,
-            show, onDismissFinished, initialTheme, overviewPreview, game, initialRoleKeys, initialSnapshots)
+        ConfigEditorPager(roles, busy, error, onDismiss, onAccounts, onManageAccounts, hasAccounts, onSave, previews,
+            previewSnapshot, show, onDismissFinished, initialTheme, overviewPreview, game, initialRoleKeys,
+            initialSnapshots)
     } else {
-        ConfigEditorSingle(activity, roles, current, busy, error, onDismiss, onAccounts, onSave, previews,
-            previewSnapshot, show, onDismissFinished, showTools, widgetId, initialTheme, overviewPreview, game)
+        ConfigEditorSingle(activity, roles, current, busy, error, onDismiss, onAccounts, onManageAccounts, hasAccounts,
+            onSave, previews, previewSnapshot, show, onDismissFinished, showTools, widgetId, initialTheme,
+            overviewPreview, game)
     }
 }
 
 @Composable
 private fun ConfigEditorPager(roles: List<UiRole>, busy: Boolean, error: String, onDismiss: () -> Unit,
-    onAccounts: () -> Unit, onSave: (UiRole, String, Boolean) -> Unit, previews: WidgetPreviews,
+    onAccounts: () -> Unit, onManageAccounts: () -> Unit, hasAccounts: Boolean,
+    onSave: (UiRole, String, Boolean) -> Unit, previews: WidgetPreviews,
     previewSnapshot: suspend (UiRole) -> WidgetSnapshot?, show: Boolean, onDismissFinished: (() -> Unit)?,
     initialTheme: String, overviewPreview: Pair<String, WidgetSnapshot?>?, game: String,
     initialRoleKeys: Map<String, String>, initialSnapshots: Map<String, Pair<String, WidgetSnapshot?>>) {
@@ -114,8 +118,8 @@ private fun ConfigEditorPager(roles: List<UiRole>, busy: Boolean, error: String,
             WidgetPreviewPager(pagerState, previews, targets, !busy) { "config-preview:${widgetCatalog[it].second}" }
         }) {
         if (activeRole == null) Box(Modifier.padding(horizontal = WidgetSheetInset)) {
-            val prompt = if (roles.isEmpty()) "请先添加${Branding.PLATFORM}账号" else "账号中还没有${Branding.gameName(activeGame)}角色"
-            EmptyCard(prompt, "添加账号") { if (!busy) onAccounts() }
+            if (!hasAccounts) EmptyCard("请先添加${Branding.PLATFORM}账号", "添加账号") { if (!busy) onAccounts() }
+            else EmptyCard("账号下还没有${Branding.gameName(activeGame)}角色", "管理账号") { if (!busy) onManageAccounts() }
         } else ConfigSettings(roles.filter { it.game == activeGame }, activeRole,
             { selectedKeys = selectedKeys + (activeGame to it.key) }, activePalette.takeIf { palettes.size > 1 },
             { chosen ->
@@ -129,10 +133,11 @@ private fun ConfigEditorPager(roles: List<UiRole>, busy: Boolean, error: String,
 
 @Composable
 private fun ConfigEditorSingle(activity: Activity, roles: List<UiRole>, current: UiWidget?, busy: Boolean, error: String,
-    onDismiss: () -> Unit, onAccounts: () -> Unit, onSave: (UiRole, String, Boolean) -> Unit,
-    previews: WidgetPreviews, previewSnapshot: suspend (UiRole) -> WidgetSnapshot?,
-    show: Boolean, onDismissFinished: (() -> Unit)?, showTools: Boolean,
-    widgetId: Int, initialTheme: String, overviewPreview: Pair<String, WidgetSnapshot?>?, game: String) {
+    onDismiss: () -> Unit, onAccounts: () -> Unit, onManageAccounts: () -> Unit, hasAccounts: Boolean,
+    onSave: (UiRole, String, Boolean) -> Unit, previews: WidgetPreviews,
+    previewSnapshot: suspend (UiRole) -> WidgetSnapshot?, show: Boolean, onDismissFinished: (() -> Unit)?,
+    showTools: Boolean, widgetId: Int, initialTheme: String, overviewPreview: Pair<String, WidgetSnapshot?>?,
+    game: String) {
     val hostProvider = remember(activity, current?.id, widgetId) {
         AppWidgetManager.getInstance(activity).getAppWidgetInfo(current?.id ?: widgetId)?.provider
     }
@@ -167,7 +172,8 @@ private fun ConfigEditorSingle(activity: Activity, roles: List<UiRole>, current:
         onConfirm = { role?.let { onSave(it, palette, it.provider == FakeArknightsAdapter.ID && failure) } },
         onDismissFinished = onDismissFinished, previewModifier = Modifier.testTag("config-preview:$palette")) {
         if (role == null) Box(Modifier.padding(horizontal = WidgetSheetInset)) {
-            EmptyCard("请先添加${Branding.PLATFORM}账号", "添加账号") { if (!busy) onAccounts() }
+            if (!hasAccounts) EmptyCard("请先添加${Branding.PLATFORM}账号", "添加账号") { if (!busy) onAccounts() }
+            else EmptyCard("账号下还没有${Branding.gameName(game)}角色", "管理账号") { if (!busy) onManageAccounts() }
         } else ConfigSettings(roles, role, { key = it.key }, palette.takeIf { palettes.size > 1 }, { theme = it }, busy,
             replaceHint, failure.takeIf { tools }) { failure = it }
     }
@@ -184,7 +190,7 @@ private fun ConfigSettings(roles: List<UiRole>, role: UiRole, onRole: (UiRole) -
         selectedIndex = widgetThemes.indexOfFirst { it.first == palette }.coerceAtLeast(0),
         enabled = !busy, onSelectedIndexChange = { onPalette(widgetThemes[it].first) })
     // Lined up with the rows' text and the main button.
-    if (replaceHint) MutedText("浅色与深色小部件使用不同的材质。更换配色后，请在桌面移除此小部件并重新添加。",
+    if (replaceHint) MutedText("已添加到桌面的小部件不能直接切换浅色与深色。更换配色后，请在桌面移除此小部件并重新添加。",
         modifier = Modifier.padding(start = WidgetSheetInset, end = WidgetSheetInset, top = HintGap))
     if (failure != null) Row(Modifier.padding(horizontal = WidgetSheetInset, vertical = HintGap),
         verticalAlignment = Alignment.CenterVertically) {

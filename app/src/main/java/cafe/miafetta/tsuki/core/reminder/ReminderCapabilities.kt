@@ -28,31 +28,31 @@ object ReminderCapabilities {
 
     private val all = listOf(
         ReminderCapability("arknights.sanity", "理智", NUMERIC, NUMERIC, ReminderTiming.REACH_TIME,
-            RecoveryModel.FixedRate(ARKNIGHTS_SANITY_MILLIS), ReminderTexts("理智已满", "理智已达到 {P}%", "理智已达到 {T}")),
+            RecoveryModel.FixedRate(ARKNIGHTS_SANITY_MILLIS), ReminderTexts("理智已满", "理智已达到 {P}%", "理智已达到 {T} 点")),
         ReminderCapability("arknights.drones", "无人机", NUMERIC, NUMERIC, ReminderTiming.REACH_TIME,
-            RecoveryModel.Linear, ReminderTexts("无人机已满", "无人机已达到 {P}%", "无人机已达到 {T}")),
+            RecoveryModel.Linear, ReminderTexts("无人机已满", "无人机已达到 {P}%", "无人机已达到 {T} 架")),
         // The share of resting operators who have fully rested, not a mood percentage. The snapshot has no time yet; a
         // completion time added later would make it REACH_TIME.
         ReminderCapability("arknights.dormitory_rest", "休息进度", NUMERIC, emptySet(), ReminderTiming.NONE,
-            RecoveryModel.None, ReminderTexts("宿舍休息已全部完成", "休息完成比例已达到 {P}%", "已有 {T} 名干员休息完成")),
+            RecoveryModel.None, ReminderTexts("宿舍休息已全部完成", "已有 {P}% 的干员休息完成", "已有 {T} 名干员休息完成")),
         ReminderCapability("arknights.training", "训练室专精", setOf(EVENT), setOf(EVENT), ReminderTiming.REACH_TIME,
-            RecoveryModel.None, ReminderTexts(event = "训练室专精训练已完成")),
+            RecoveryModel.None, ReminderTexts(event = "训练室专精已完成")),
         // Full means every slot is complete; its time is the latest finish time of the running slots.
         ReminderCapability("arknights.recruit", "公开招募", setOf(FULL), setOf(FULL), ReminderTiming.REACH_TIME,
             RecoveryModel.None, ReminderTexts(full = "公开招募已全部完成")),
         // Trading and manufacture values are estimates themselves; only the next output time is known.
         ReminderCapability("arknights.trading", "订单进度", NUMERIC, emptySet(), ReminderTiming.NEXT_OUTPUT,
-            RecoveryModel.None, ReminderTexts("订单已满", "订单进度已达到 {P}%", "订单进度已达到 {T}")),
+            RecoveryModel.None, ReminderTexts("订单已满", "订单进度已达到 {P}%", "已完成 {T} 笔订单")),
         ReminderCapability("arknights.manufacture", "制造进度", NUMERIC, emptySet(), ReminderTiming.NEXT_OUTPUT,
-            RecoveryModel.None, ReminderTexts("制造站产物已满", "制造进度已达到 {P}%", "制造进度已达到 {T}")),
+            RecoveryModel.None, ReminderTexts("制造站产物已满", "制造进度已达到 {P}%", "制造站已有 {T} 件产物")),
         ReminderCapability("endfield.sanity", "理智", NUMERIC, setOf(FULL), ReminderTiming.REACH_TIME,
-            RecoveryModel.FixedRate(ENDFIELD_SANITY_MILLIS), ReminderTexts("理智已满", "理智已达到 {P}%", "理智已达到 {T}")),
+            RecoveryModel.FixedRate(ENDFIELD_SANITY_MILLIS), ReminderTexts("理智已满", "理智已达到 {P}%", "理智已达到 {T} 点")),
         ReminderCapability("endfield.daily_activation", "活跃度", NUMERIC, emptySet(), ReminderTiming.NONE,
-            RecoveryModel.None, ReminderTexts("活跃度已满", "活跃度已达到 {P}%", "活跃度已达到 {T}")),
+            RecoveryModel.None, ReminderTexts("活跃度已满", "活跃度已达到 {P}%", "活跃度已达到 {T} 点")),
         ReminderCapability("endfield.weekly_mission", "每周事务", NUMERIC, emptySet(), ReminderTiming.NONE,
-            RecoveryModel.None, ReminderTexts("每周事务已完成", "每周事务已达到 {P}%", "每周事务已达到 {T}")),
+            RecoveryModel.None, ReminderTexts("每周事务已完成", "每周事务进度已达到 {P}%", "每周事务已达到 {T} 分")),
         ReminderCapability("endfield.pass_level", "通行证", NUMERIC, emptySet(), ReminderTiming.NONE,
-            RecoveryModel.None, ReminderTexts("通行证已满级", "通行证已达到 {P}%", "通行证已达到 {T} 级")),
+            RecoveryModel.None, ReminderTexts("通行证已满级", "通行证进度已达到 {P}%", "通行证已达到 {T} 级")),
     ).associateBy { it.metricId }
 
     val metricIds: Set<String> get() = all.keys

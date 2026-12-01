@@ -25,7 +25,7 @@ internal object ReminderOptions {
     const val INCREASE = "增加"
 
     // Appended to the metric name for the metrics with a single mode, whose switch has no condition to choose.
-    private val switchSuffixes = mapOf("arknights.training" to "训练完成", "arknights.recruit" to "全部完成")
+    private val switchSuffixes = mapOf("arknights.training" to "完成", "arknights.recruit" to "全部完成")
 
     // The rows of each game's role card in page order. ReminderOptionsTest checks that they hold every metric of [metrics]
     // exactly once, so a newly registered metric has to be placed on purpose.
@@ -79,11 +79,11 @@ internal object ReminderOptions {
     }
 
     fun conditionLabel(mode: ReminderMode) = when (mode) {
-        ReminderMode.FULL -> "已满时提醒"
-        ReminderMode.PERCENT -> "达到百分比时提醒"
-        ReminderMode.VALUE -> "达到数值时提醒"
+        ReminderMode.FULL -> "已满时"
+        ReminderMode.PERCENT -> "达到百分比"
+        ReminderMode.VALUE -> "达到数值"
         // Never listed: an event metric has a plain switch.
-        ReminderMode.EVENT -> "完成时提醒"
+        ReminderMode.EVENT -> "完成时"
     }
 
     // The threshold a mode starts with when it is chosen: 80 percent, or the whole current limit (1 while unknown).

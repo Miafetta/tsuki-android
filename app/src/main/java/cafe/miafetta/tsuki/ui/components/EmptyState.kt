@@ -16,8 +16,8 @@ internal fun MutedText(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun EmptyCard(text: String, action: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+internal fun EmptyCard(text: String, action: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))

@@ -74,10 +74,10 @@ internal fun trainingAvatar(record: WidgetRecord?): String? = record?.snapshot?.
 }
 
 internal fun cardStatus(record: WidgetRecord?, storageError: Boolean = false): String = when {
-    storageError -> "存储失败"
-    record == null -> "点击配置"
-    record.state == RefreshState.LOADING -> "刷新中" + if (record.snapshot != null) "，显示旧缓存" else ""
+    storageError -> "数据读取失败"
+    record == null -> "未配置"
+    record.state == RefreshState.LOADING -> "正在刷新" + if (record.snapshot != null) "，当前显示上次数据" else ""
     record.failure == RefreshFailure.RATE_LIMIT -> ""
-    record.state == RefreshState.ERROR -> "刷新失败" + if (record.snapshot != null) "，显示旧缓存" else ""
+    record.state == RefreshState.ERROR -> "刷新失败" + if (record.snapshot != null) "，当前显示上次数据" else ""
     else -> "刷新成功"
 }

@@ -81,7 +81,7 @@ internal class RemindersVerification(private val runner: WidgetRenderInstrumenta
                 "memory: row \"$summary\", $unfolded; Back returned to 通知提醒, then to Me, both times; no reminder write. " +
                 "Skipped (each needs a write or leaves the app): master switch and permission request, status group, " +
                 "choosing in a menu, the switches, dragging the slider, the steps of a value without a known limit, " +
-                "应用信息, the page without accounts and an account without roles"
+                "自启动与省电设置, the page without accounts and an account without roles"
         } finally {
             val last = current
             runner.runOnMainSync { last.finish() }

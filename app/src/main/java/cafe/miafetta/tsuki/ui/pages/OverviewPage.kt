@@ -32,14 +32,19 @@ internal fun dataTime(snapshot: WidgetSnapshot?): String = syncAge(snapshot?.dat
 internal fun LazyListScope.homePage(roles: List<UiRole>, selected: UiRole?, snapshot: WidgetSnapshot?,
     onSelect: (UiRole) -> Unit, onAccount: () -> Unit, failure: String = "",
     previews: WidgetPreviews? = null, portraits: (suspend (WidgetTraining, Boolean) -> ImageBitmap?)? = null,
-    game: String = Branding.GAME_ID, hasAccounts: Boolean = false) {
+    game: String = Branding.GAME_ID, accountCount: Int = 0, onUpdateAccount: () -> Unit = onAccount) {
     val now = System.currentTimeMillis()
     if (selected == null) {
         // Accounts added before Endfield support list its roles only after the account is verified again.
         fadeItem("empty-guide:$game") {
-            if (hasAccounts) EmptyGuide(onAccount, "账号中还没有${Branding.gameName(game)}角色",
-                "已在${Branding.PLATFORM}绑定的角色，可在“我的”中更新 Cred（留空即可）后显示")
-            else EmptyGuide(onAccount)
+            when {
+                accountCount == 1 -> EmptyGuide(onUpdateAccount, "账号下还没有${Branding.gameName(game)}角色",
+                    "如果已在${Branding.PLATFORM}绑定角色，重新验证账号后即可同步显示", actionLabel = "更新账号")
+                accountCount > 1 -> EmptyGuide(onUpdateAccount, "账号下还没有${Branding.gameName(game)}角色",
+                    "如果已在${Branding.PLATFORM}绑定角色，请在“我的”中选择账号并更新 Cred 后同步显示",
+                    actionLabel = "前往“我的”")
+                else -> EmptyGuide(onAccount)
+            }
         }
         if (previews != null && game == Branding.GAME_ID) fadeItem("empty-stage") {
             Card { WidgetPreviewStage(previews, null, isTsukiDarkTheme(), "empty") }

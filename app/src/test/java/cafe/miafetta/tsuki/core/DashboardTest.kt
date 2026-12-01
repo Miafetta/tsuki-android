@@ -138,9 +138,17 @@ class DashboardTest {
         data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 1))
         val snapshot = ArknightsParser.snapshot(data, "000000001", 1700000000000)
         assertEquals("可进行公开招募标签刷新", dashboardDetail(snapshot, "公招刷新", snapshot.fetchedAt))
+        data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0).put("completeWorkTime", 1700000300))
+        val waiting = ArknightsParser.snapshot(data, "000000001", 1700000000000)
+        assertEquals("0小时5分钟后获取刷新次数", dashboardDetail(waiting, "公招刷新", waiting.fetchedAt))
+        data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0))
+        val none = ArknightsParser.snapshot(data, "000000001", 1700000000000)
+        assertEquals("暂无刷新次数", dashboardDetail(none, "公招刷新", none.fetchedAt))
         assertTrue(dashboardDetail(snapshot, "每日任务", snapshot.fetchedAt)!!.endsWith("后刷新"))
         assertEquals("9小时29分钟", durationWords((9 * 60 + 29) * 60000L))
         assertEquals("3天22小时", durationWords((3 * 24 + 22) * 3600000L))
+        assertEquals("设备空闲中", dashboardDetail(snapshot.copy(training = WidgetTraining(TrainingState.IDLE)),
+            "训练室", snapshot.fetchedAt))
         for (training in listOf(WidgetTraining(TrainingState.COMPLETE),
             WidgetTraining(TrainingState.TRAINING, endsAt = snapshot.fetchedAt))) {
             assertEquals("干员已完成专精", dashboardDetail(snapshot.copy(training = training), "训练室", snapshot.fetchedAt))

@@ -71,7 +71,14 @@ internal fun AppConfigSheet(controller: AppController, activity: Activity, confi
             }, showTools = sheet?.diagnostic == true,
             widgetId = widgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID, initialTheme = sheet?.theme ?: "LIGHT",
             overviewPreview = selected?.key?.let { it to homeSnapshot }, game = game,
-            initialRoleKeys = initialRoleKeys, initialSnapshots = initialSnapshots)
+            initialRoleKeys = initialRoleKeys, initialSnapshots = initialSnapshots,
+            onManageAccounts = {
+                if (configuringId == null) {
+                    configSheet = configSheet.close()
+                    page = AppPage.ME
+                    if (state.accounts.size == 1) addAccount(updating = state.accounts.single())
+                } else activity.startActivity(Intent(activity, SklandAccountActivity::class.java))
+            }, hasAccounts = state.accounts.isNotEmpty())
     }
 }
 

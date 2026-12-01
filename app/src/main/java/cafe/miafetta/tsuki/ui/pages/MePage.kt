@@ -37,7 +37,7 @@ internal fun LazyListScope.mePage(accounts: List<UiAccount>, widgets: List<UiWid
     authRoleKeys: Set<String> = emptySet()) {
     // The page opens with this title, and its cards are the next items (AppRoot counts these items to scroll to 外观).
     item("accounts-heading") { TsukiSmallTitle("${Branding.PLATFORM}账号", first = true, spacingBelow = PageListSpacing) }
-    if (accounts.isEmpty()) item("no-accounts") { EmptyCard("还没有${Branding.PLATFORM}账号", "添加账号", onAdd) }
+    if (accounts.isEmpty()) item("no-accounts") { EmptyCard("还没有${Branding.PLATFORM}账号", "添加账号", onClick = onAdd) }
     accounts.forEach { account -> item("account:${account.id}") {
         AccountCard(account, widgets, busy, { onUpdate(account) }, { onDelete(account) }, authRoleKeys)
     } }
@@ -67,7 +67,7 @@ internal fun LazyListScope.mePage(accounts: List<UiAccount>, widgets: List<UiWid
         Card {
             ArrowPreference("添加模拟角色小部件", onClick = onSimulation, enabled = !busy)
             ArrowPreference("添加 HyperOS 测试小部件", onClick = onProbe, enabled = !busy)
-            ArrowPreference("重置账号存储", onClick = onReset, enabled = !busy)
+            ArrowPreference("清空账号数据", onClick = onReset, enabled = !busy)
         }
     } }
 }
@@ -87,7 +87,7 @@ internal fun AccountCard(account: UiAccount, widgets: List<UiWidget>, busy: Bool
             BasicComponent(startAction = {
                     Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { AppLogo(size = 34, game = role.game) }
                 },
-                endActions = { Text(if (auth) "需重新授权" else "${bound.size} 个小部件", style = MiuixTheme.textStyles.body2,
+                endActions = { Text(if (auth) "授权已失效" else "${bound.size} 个小部件", style = MiuixTheme.textStyles.body2,
                     color = if (auth) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary) }) {
                 Text(role.name, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium)
                 Text("${role.server} UID ${role.displayId}", style = MiuixTheme.textStyles.body2,

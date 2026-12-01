@@ -34,7 +34,7 @@ private val licenseSections = listOf(
     InfoSection("商标与素材", listOf(
         "${Branding.PLATFORM}、${Branding.GAME}与明日方舟：终末地" to "相关名称、图标、小部件指标图标和角色头像归上海鹰角网络" +
             "科技有限公司（Hypergryph）及其关联公司所有，不适用上述开源许可，仅用于标识所接入的平台和游戏。" +
-            "小部件名称沿用官方小组件的名称，桌面上的这些小部件由 Tsuki 提供。",
+            "小部件名称沿用官方名称，桌面上的这些小部件由 Tsuki 提供。",
         "非官方声明" to "Tsuki 是非官方第三方应用，与鹰角网络及${Branding.PLATFORM}不存在任何合作或授权关系。")))
 
 // The source files wrap at ~70 columns; join wrapped lines so paragraphs reflow to the screen width.
@@ -57,7 +57,7 @@ internal fun LicensesPage(blurEnabled: Boolean, onBack: () -> Unit) {
                         (licenseTitles[key] ?: key) to reflowLicense(context.assets.open("third_party/$name").bufferedReader()
                             .use { it.readText() })
                     }
-            } catch (_: java.io.IOException) { listOf("读取失败" to "无法读取许可证全文，请返回后重试。") }
+            } catch (_: java.io.IOException) { listOf("读取失败" to "许可证全文读取失败，请返回后重试。") }
         }
     }
     InfoPage("开源许可", onBack, blurEnabled,
@@ -65,7 +65,7 @@ internal fun LicensesPage(blurEnabled: Boolean, onBack: () -> Unit) {
         meta = "适用版本 ${BuildConfig.VERSION_NAME}",
         intro = "Tsuki 使用了下列开源软件，并遵守各自许可证的条款。许可证全文附于本页末尾。",
         sections = licenseSections) {
-        TsukiSmallTitle("${licenseSections.size + 1}. 许可证全文")
+        TsukiSmallTitle("许可证全文")
         if (licenses == null) MutedText("正在读取…", Modifier.padding(horizontal = 16.dp))
         licenses.orEmpty().forEach { (name, text) ->
             Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {

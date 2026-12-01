@@ -1,6 +1,7 @@
 package cafe.miafetta.tsuki.ui.pages
 
 import cafe.miafetta.tsuki.ui.components.AccountRow
+import cafe.miafetta.tsuki.ui.components.EmptyCard
 import cafe.miafetta.tsuki.ui.components.TsukiSmallTitle
 import cafe.miafetta.tsuki.ui.glass.rememberNavActive
 import cafe.miafetta.tsuki.ui.state.ReminderAccounts
@@ -23,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -32,8 +32,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // Necessary permission copy (UI_DESIGN_CONVENTIONS keeps it): reminders run as deferred background checks, and how
 // late they may run depends on system settings that only the user can change.
-private const val BackgroundNote = "提醒在后台定时检查，系统可能延迟执行。如果提醒不及时，可以在系统设置中允许 Tsuki 自启动，" +
-    "并把省电策略设为无限制。"
+private const val BackgroundNote = "提醒在后台定时检查，系统可能延迟执行。如果提醒不及时，请在系统应用信息中允许 Tsuki 自启动，" +
+    "并将省电策略设为无限制。"
 
 // "我的" → "通知提醒": the master switch, what keeps notifications from showing, the accounts, and last how background
 // checks run. Each account opens its own page ([onAccount], ReminderAccountPage) with the reminders of its roles.
@@ -41,7 +41,7 @@ private const val BackgroundNote = "提醒在后台定时检查，系统可能�
 // takes no IME padding.
 @Composable
 internal fun RemindersPage(settings: ReminderSettings, accounts: List<UiAccount>, blurEnabled: Boolean,
-    onAccount: (UiAccount) -> Unit, onBack: () -> Unit) {
+    onAccount: (UiAccount) -> Unit, onAddAccount: () -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val active = rememberNavActive()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -65,10 +65,10 @@ internal fun RemindersPage(settings: ReminderSettings, accounts: List<UiAccount>
             }, "通知提醒")
         }
         ReminderStatus(settings.problems) { open(listOf(ReminderSystem.settings(context, it))) }
-        ReminderAccountList(settings.reminders, accounts) { if (active) onAccount(it) }
+        ReminderAccountList(settings.reminders, accounts, { if (active) onAddAccount() }) { if (active) onAccount(it) }
         TsukiSmallTitle("后台运行")
         Card(Modifier.fillMaxWidth().testTag("reminder-background")) {
-            ArrowPreference("应用信息", onClick = { open(ReminderSystem.appDetails(context)) })
+            ArrowPreference("自启动与省电设置", onClick = { open(ReminderSystem.appDetails(context)) })
         }
         // A note under the card, outside it, like the closing notes of InfoPage.
         Text(BackgroundNote, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MiuixTheme.textStyles.footnote1,
@@ -86,14 +86,13 @@ private fun ReminderStatus(problems: List<ReminderProblem>, onOpen: (ReminderPro
 }
 
 // Every account as "我的" lists them, in one card under the platform's account title, each row with how many of its
-// reminders are on (ReminderAccounts.summary). Without an account a single untitled card says how to get one.
+// reminders are on (ReminderAccounts.summary). Without an account a card offers to add one.
 @Composable
-private fun ReminderAccountList(reminders: UiReminders, accounts: List<UiAccount>, onOpen: (UiAccount) -> Unit) {
+private fun ReminderAccountList(reminders: UiReminders, accounts: List<UiAccount>, onAddAccount: () -> Unit,
+    onOpen: (UiAccount) -> Unit) {
     if (accounts.isEmpty()) {
         Spacer(Modifier.height(12.dp))
-        Card(Modifier.fillMaxWidth().testTag("reminder-empty")) {
-            BasicComponent(summary = "添加账号后可以设置提醒")
-        }
+        EmptyCard("添加${Branding.PLATFORM}账号后即可设置提醒", "添加账号", Modifier.testTag("reminder-empty"), onAddAccount)
         return
     }
     TsukiSmallTitle("${Branding.PLATFORM}账号")

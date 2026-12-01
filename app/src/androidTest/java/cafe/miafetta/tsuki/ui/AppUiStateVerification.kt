@@ -37,12 +37,12 @@ internal fun AppUiVerification.verifyReadAndLifecycle(host: MainActivity) {
         fixture.dashboard(role)
         response = "malformed"
         repeat(3) { fixture.dashboard(role) }
-        check(fixture.messages.events.first().text == "缓存数据已损坏，请刷新")
+        check(fixture.messages.events.first().text == "本地数据异常，请刷新")
         check(withTimeoutOrNull(50) { fixture.messages.events.first() } == null)
         fixture.dashboard(role.copy(id = "other"))
-        check(fixture.messages.events.first().text == "缓存数据已损坏，请刷新")
+        check(fixture.messages.events.first().text == "本地数据异常，请刷新")
         fixture.dashboard(role)
-        check(fixture.messages.events.first().text == "缓存数据已损坏，请刷新")
+        check(fixture.messages.events.first().text == "本地数据异常，请刷新")
     }
     installState(host, fixture)
     frames(host)
@@ -50,8 +50,8 @@ internal fun AppUiVerification.verifyReadAndLifecycle(host: MainActivity) {
     recreationMessages(host, fixture, notifications)
 }
 
-// The early read started with the screen's state is joined by the first load instead of being repeated, and it counts
-// as one finished load; a later load reads again.
+// The early read started with the screen's state is joined when load(joinInitial = true) asks for it instead of being
+// repeated, and it counts as one finished load; a plain load() reads again.
 private fun verifyInitialLoadJoin(host: MainActivity) {
     val storage = cafe.miafetta.tsuki.StorageContract
     val reads = java.util.concurrent.atomic.AtomicInteger()
@@ -60,7 +60,7 @@ private fun verifyInitialLoadJoin(host: MainActivity) {
         Bundle().apply {
             if (method == storage.OVERVIEW) {
                 reads.incrementAndGet()
-                // Hold the first read so the following load() certainly finds it still running.
+                // Hold the first read so the following load(joinInitial = true) certainly finds it still running.
                 release.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 putString(storage.JSON, """{"accounts":[],"widgets":[]}""")
             }
@@ -69,7 +69,7 @@ private fun verifyInitialLoadJoin(host: MainActivity) {
     fixture.startInitialLoad()
     fixture.startInitialLoad()
     runBlocking {
-        val joined = async(Dispatchers.Default) { fixture.load() }
+        val joined = async(Dispatchers.Default) { fixture.load(joinInitial = true) }
         Thread.sleep(200)
         release.countDown()
         joined.await()

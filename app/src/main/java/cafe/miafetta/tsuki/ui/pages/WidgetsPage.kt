@@ -13,7 +13,6 @@ import cafe.miafetta.tsuki.ui.state.gameOf
 import cafe.miafetta.tsuki.ui.theme.widgetName
 import cafe.miafetta.tsuki.ui.theme.widgetCatalog
 
-import android.app.Activity
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,7 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cafe.miafetta.tsuki.core.*
-import cafe.miafetta.tsuki.failureMessage
+import cafe.miafetta.tsuki.shortFailureText
 
 // Switching between "已添加" and "全部小部件" replaces the entries below the tabs. Each tab's entries are one list item
 // (WidgetGallery) that cross-fades with the other tab's instead of cutting (C14), and while this page is the shown tab
@@ -31,7 +30,7 @@ import cafe.miafetta.tsuki.failureMessage
 // "全部小部件" always lists every widget of every game, whatever the game tab. Each preview shows its game's own role:
 // [snapshots] by game, with [snapshot] (the overview's role, of [snapshotGame]) as the freshest for that game.
 // onConfigure receives the widget, its palette and its game.
-internal fun LazyListScope.widgetPage(activity: Activity, widgets: List<UiWidget>, snapshot: WidgetSnapshot?,
+internal fun LazyListScope.widgetPage(widgets: List<UiWidget>, snapshot: WidgetSnapshot?,
     catalog: Int, previews: WidgetPreviews, catalogPreviewId: String, warm: Boolean,
     onCatalog: (Int) -> Unit, snapshotGame: String = cafe.miafetta.tsuki.ui.theme.Branding.GAME_ID,
     snapshots: Map<String, WidgetSnapshot?> = emptyMap(), onConfigure: (UiWidget?, String, String) -> Unit) {
@@ -56,7 +55,7 @@ internal fun LazyListScope.widgetPage(activity: Activity, widgets: List<UiWidget
         widgets.zip(added) { widget, target -> key(widget.id) {
             WidgetEntry(previews, target, { onConfigure(widget, widget.theme, target.game) },
                 failure = widget.failure.takeIf { it.isNotEmpty() && it != RefreshFailure.RATE_LIMIT.name }
-                    ?.let { activity.getString(failureMessage(it)) }.orEmpty())
+                    ?.let(::shortFailureText).orEmpty())
         } }
     } }
     else if (catalog == 1) item(key = "gallery:all") { WidgetGallery(Modifier.animateItem(TabFade, null, TabFade)) {

@@ -98,7 +98,7 @@ private fun WebLoginView(activity: Activity, startUrl: String, state: WebLoginSt
 @Composable
 private fun LoadFailure(onRetry: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("网页加载失败，请检查网络后重试。", Modifier.weight(1f), style = MiuixTheme.textStyles.footnote1,
+        Text("网页加载失败，请检查网络", Modifier.weight(1f), style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.error)
         TextButton("重试", onRetry)
     }

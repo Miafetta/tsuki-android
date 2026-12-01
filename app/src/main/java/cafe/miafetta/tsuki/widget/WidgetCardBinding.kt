@@ -133,12 +133,9 @@ internal fun CardViews.bindStatus(snapshot: WidgetSnapshot?, training: WidgetTra
     val time = known?.let { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it.dataAt)) } ?: "数据时间未知"
     val headerTime = known?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.dataAt)) } ?: "时间未知"
     views.setTextViewText(R.id.status_data_time, headerTime)
-    val estimated = snapshot?.metrics?.filter { it.estimated }?.takeIf { it.isNotEmpty() }
-        ?.joinToString("，", prefix = "本地估算：") { canonicalMetricLabel(it.label) }
     views.setContentDescription(android.R.id.background, listOfNotNull(snapshot?.title,
         snapshot?.metrics?.joinToString("，") { "${canonicalMetricLabel(it.label)} ${cardAmount(it)}" },
-        trainingDescription(training, now), "宿舍休息按同步心情、宿舍回复速率与时间计算", estimated,
-        snapshot?.notes?.joinToString("，"), status.takeIf { it.isNotEmpty() },
+        trainingDescription(training, now), status.takeIf { it.isNotEmpty() },
         failure.takeIf { it.isNotEmpty() }, "数据时间 $time").joinToString("。"))
     return time
 }

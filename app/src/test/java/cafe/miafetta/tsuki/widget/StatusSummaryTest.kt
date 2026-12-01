@@ -58,13 +58,13 @@ class StatusSummaryTest : WidgetResourceFixture() {
     @Test fun cacheAndRefreshStatesAreExplicitAndIndependentOfTheme() {
         for (theme in WidgetTheme.entries) {
             val record = WidgetRecord(config.copy(theme = theme), snapshot(), RefreshState.LOADING)
-            assertEquals("刷新中，显示旧缓存", cardStatus(record))
-            assertEquals("刷新失败，显示旧缓存", cardStatus(record.copy(state = RefreshState.ERROR)))
+            assertEquals("正在刷新，当前显示上次数据", cardStatus(record))
+            assertEquals("刷新失败，当前显示上次数据", cardStatus(record.copy(state = RefreshState.ERROR)))
             assertEquals("刷新成功", cardStatus(record.copy(state = RefreshState.READY)))
             assertEquals("刷新失败", cardStatus(record.copy(state = RefreshState.ERROR, snapshot = null)))
-            assertEquals("存储失败", cardStatus(record, true))
+            assertEquals("数据读取失败", cardStatus(record, true))
         }
-        assertEquals("点击配置", cardStatus(null))
+        assertEquals("未配置", cardStatus(null))
     }
     @Test fun bothThemeDirectionsUseDifferentRootLayoutsIncludingDefaultUnconfiguredTheme() {
         assertEquals(cafe.miafetta.tsuki.R.layout.status_widget_scaled_dark, themeLayout(WidgetTheme.DARK))

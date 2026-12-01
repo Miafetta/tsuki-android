@@ -102,7 +102,7 @@ class ReminderObservationFlowTest {
             Check(complete(t + 5 * hour, "char_test_other", 1), true, t + 5 * hour))
         assertStatuses(listOf(NOT_MET, NOTIFIED, MET, UNAVAILABLE, NOTIFIED), decisions)
         assertEquals(t + hour, decisions[0].expectedAt)
-        assertEquals("训练室专精训练已完成", requireNotNull(decisions[1].notice).body)
+        assertEquals("训练室专精已完成", requireNotNull(decisions[1].notice).body)
         assertEquals("char_test_trainee/2", decisions[1].notice?.round)
         assertEquals(decisions[2].record, decisions[3].record)
         assertEquals("char_test_other/1", decisions[4].notice?.round)

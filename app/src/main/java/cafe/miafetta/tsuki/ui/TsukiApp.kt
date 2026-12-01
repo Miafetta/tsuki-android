@@ -52,7 +52,7 @@ internal fun TsukiApp(activity: Activity, initialPage: Int, resumeTick: Int,
                 entry<AppRoute.Reminders> { TsukiNavEntry {
                     RemindersPage(state.reminders, state.accounts, blur, onAccount = { account ->
                         if (nav.backStack.lastOrNull() == AppRoute.Reminders) nav.push(AppRoute.ReminderAccount(account.id))
-                    }) { nav.pop() }
+                    }, onAddAccount = { addAccount() }) { nav.pop() }
                 } }
                 entry<AppRoute.ReminderAccount> { route -> TsukiNavEntry {
                     ReminderAccountPage(state.reminders, state.accounts.firstOrNull { it.id == route.accountId }, state.loaded,
@@ -81,7 +81,7 @@ internal fun TsukiApp(activity: Activity, initialPage: Int, resumeTick: Int,
                     // The Cred is filled into the editor for the user to review; nothing is submitted automatically.
                     WebLoginPage(activity, onCred = { cred ->
                         draft.cred = cred
-                        state.messages.send("已填入网页登录取得的 Cred，确认后点击“验证并添加”。")
+                        state.messages.send("已填入网页登录获取的 Cred")
                         if (nav.backStack.lastOrNull() == AppRoute.WebLogin) nav.pop()
                     }, onBack = { if (nav.backStack.lastOrNull() == AppRoute.WebLogin) nav.pop() })
                 } }
