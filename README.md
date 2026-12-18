@@ -45,7 +45,7 @@ Tsuki 是一款面向小米 HyperOS 的 Android 桌面小部件应用，在桌�
 
 ## 构建
 
-需要 JDK 21 及以上，以及 Android SDK Platform 37 与 Build Tools 36.0.0。项目使用 AGP 9.3.3、Gradle 9.9.3 和 Kotlin 2.4.20。
+需要 JDK 21 及以上，以及 Android SDK Platform 37 与 Build Tools 36.0.0。项目使用 AGP 9.3.3、Gradle 9.9.4 和 Kotlin 2.4.20。
 
 ```powershell
 # 首次构建时指定 SDK 路径；local.properties 不纳入版本控制

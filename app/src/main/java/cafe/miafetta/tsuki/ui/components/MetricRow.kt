@@ -17,7 +17,11 @@ internal fun MetricRow(label: String, metric: WidgetMetric?, detail: String?) {
     val colors = MiuixTheme.colorScheme
     val refresh = label == "公招刷新"
     BasicComponent(title = label, summary = detail, modifier = Modifier.testTag("metric-card:$label"), startAction = {
-        if (label != "干员疲劳") ProgressRing(metric?.maximum?.takeIf { it > 0 }?.let { metric.value.toFloat() / it } ?: 0f)
+        if (label != "干员疲劳") ProgressRing(when {
+            metric?.maximum != null && metric.maximum > 0 -> metric.value.toFloat() / metric.maximum
+            metric?.text == "交流中" -> 1f
+            else -> 0f
+        })
         else Spacer(Modifier.size(24.dp))
     }, endActions = {
         Text(buildAnnotatedString {

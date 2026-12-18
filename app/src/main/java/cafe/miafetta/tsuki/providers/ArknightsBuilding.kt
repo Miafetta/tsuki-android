@@ -4,8 +4,11 @@ import cafe.miafetta.tsuki.core.MetricTimer
 import cafe.miafetta.tsuki.core.TrainingState
 import cafe.miafetta.tsuki.core.WidgetMetric
 import cafe.miafetta.tsuki.core.WidgetTraining
+import org.json.JSONArray
 import kotlin.math.ceil
 import kotlin.math.floor
+
+internal const val FULL_OPERATOR_MOOD = 8_640_000L
 
 // Building metrics of ArknightsReader. Each throws on a missing or out-of-range field; the reader turns that into a note.
 
@@ -70,13 +73,9 @@ internal fun ArknightsReader.manufacture(): WidgetMetric {
         val updatedAt = item.getLong("lastUpdateTime").also { require(it in 0..32_503_680_000L) }
         val finish = item.getLong("completeWorkTime").also { require(it in -1..32_503_680_000L) }
         val speed = item.getDouble("speed").also { require(it.isFinite() && it in 0.0..1000.0) }
-        var current = stored
-        if (finish > 0 && speed > 0 && stored < target) {
-            val cycle = (cost / speed).also { require(it.isFinite()) }
-            val produced = floor((serverNow - updatedAt).coerceAtLeast(0) / cycle)
-            current = if (finish <= serverNow) target else stored + produced.coerceAtMost((target - stored).toDouble()).toInt()
-            if (current < target) times.add(updatedAt + ceil((produced + 1) * cycle).coerceAtMost((finish - updatedAt).toDouble()).toLong())
-        }
+        val (current, next) = manufactureProgress(stored, target, cost, speed, updatedAt, finish, serverNow,
+            minOperatorMoodSecs(item.optJSONArray("chars")))
+        if (next != null) times.add(next)
         complete += current
         if (current != stored) estimated = true
         capacity += limit
@@ -174,4 +173,69 @@ internal fun ArknightsReader.dormitories(): WidgetMetric {
         }
     }
     return WidgetMetric("休息", rested, total.takeIf { it > 0 }, text = if (total == 0) "0/0" else null, estimated = estimated)
+}
+
+// Official Skland counts clues placed on the 7-slot board, and shows "交流中" while a clue exchange is active.
+internal fun ArknightsReader.meetingClues(): WidgetMetric {
+    val meeting = building.getJSONObject("meeting")
+    val clue = meeting.getJSONObject("clue")
+    val placed = clue.getJSONArray("board").length().also { require(it in 0..7) }
+    val sharing = clue.optBoolean("sharing", false)
+    val shareEnd = clue.optLong("shareCompleteTime", -1).also { require(it in -1..32_503_680_000L) }
+    return if (sharing && shareEnd > serverNow) WidgetMetric("线索收集", 7, recoveryAt = localTime(shareEnd),
+        timer = MetricTimer.NEXT_COMPLETION, text = "交流中")
+    else WidgetMetric("线索收集", placed, 7)
+}
+
+// Earliest seconds until an assigned operator's mood runs out (100 ap/s); null when no operator AP data is present.
+internal fun minOperatorMoodSecs(chars: JSONArray?): Double? {
+    if (chars == null || chars.length() == 0) return null
+    var minSecs = Double.POSITIVE_INFINITY
+    for (index in 0 until chars.length()) {
+        val char = chars.optJSONObject(index) ?: continue
+        if (!char.has("ap")) continue
+        val ap = char.optLong("ap", -1)
+        if (ap in 0..FULL_OPERATOR_MOOD) minSecs = minOf(minSecs, ap / 100.0)
+    }
+    return minSecs.takeIf { it.isFinite() }
+}
+
+// Piecewise duration to finish [needed] items: runs at [speed] until [staffedSecs], then falls back to base speed 1.0.
+internal fun manufactureWorkSecs(needed: Int, cost: Int, speed: Double, staffedSecs: Double?): Double {
+    if (needed <= 0 || speed <= 0.0) return 0.0
+    val points = needed.toDouble() * cost
+    return if (staffedSecs == null || speed <= 1.0 || staffedSecs * speed >= points) points / speed
+    else points - staffedSecs * speed + staffedSecs
+}
+
+// Matches official Skland's fatigue-aware output: after the lowest-mood operator runs dry, speed drops back to 1.0.
+private fun manufactureProgress(stored: Int, target: Int, cost: Int, speed: Double, updatedAt: Long, finish: Long,
+    serverNow: Long, staffedSecs: Double?): Pair<Int, Long?> {
+    val needed = target - stored
+    if (finish <= 0 || speed <= 0.0 || needed <= 0) return stored to null
+    val cycle = (cost / speed).also { require(it.isFinite()) }
+    val elapsed = (serverNow - updatedAt).coerceAtLeast(0).toDouble()
+    val slowed = staffedSecs != null && speed > 1.0 && staffedSecs * speed < needed.toDouble() * cost
+    if (!slowed) {
+        val produced = floor(elapsed / cycle)
+        val current = if (finish <= serverNow) target else stored + produced.coerceAtMost(needed.toDouble()).toInt()
+        val next = if (current < target) updatedAt + ceil((produced + 1) * cycle)
+            .coerceAtMost((finish - updatedAt).toDouble()).toLong() else null
+        return current to next
+    }
+    val tiredAt = requireNotNull(staffedSecs)
+    val totalSecs = needed.toDouble() * cost - tiredAt * speed + tiredAt
+    if (elapsed >= totalSecs) return target to null
+    val fastCount = floor(tiredAt * speed / cost)
+    val produced = if (elapsed < tiredAt) floor(elapsed / cycle) else fastCount + floor((elapsed - tiredAt) / cost)
+    val current = stored + produced.coerceAtMost(needed.toDouble()).toInt()
+    val next = if (current < target) {
+        val nextOffset = when {
+            elapsed < tiredAt && produced + 1 <= fastCount -> ceil((produced + 1) * cycle)
+            elapsed < tiredAt -> ceil(tiredAt + cost)
+            else -> ceil(tiredAt + (floor((elapsed - tiredAt) / cost) + 1) * cost)
+        }.coerceAtMost(ceil(totalSecs))
+        updatedAt + nextOffset.toLong()
+    } else null
+    return current to next
 }

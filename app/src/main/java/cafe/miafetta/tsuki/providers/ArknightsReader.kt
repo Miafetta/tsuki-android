@@ -7,7 +7,7 @@ import cafe.miafetta.tsuki.core.WidgetTraining
 import org.json.JSONObject
 
 // One player response read into a snapshot. Server timestamps are seconds; local times are receivedAt-based milliseconds.
-// Building metrics live in ArknightsBuilding.kt.
+// Building metrics live in ArknightsBuilding.kt and ArknightsFatigue.kt.
 internal class ArknightsReader(val data: JSONObject, uid: String, val receivedAt: Long) {
     val status: JSONObject = data.getJSONObject("status")
     val serverNow: Long
@@ -35,7 +35,7 @@ internal class ArknightsReader(val data: JSONObject, uid: String, val receivedAt
         optional("订单进度") { trading() }
         optional("制造进度") { manufacture() }
         optional("公开招募") { recruit() }
-        optional("干员疲劳") { WidgetMetric("干员疲劳", building.getJSONArray("tiredChars").length()) }
+        optional("干员疲劳") { tired() }
         optional("每日任务") { cycleMetric("每日任务", data.getJSONObject("routine").getJSONObject("daily"), "每日任务") }
         optional("合成玉") { cycleMetric("合成玉", data.getJSONObject("campaign").getJSONObject("reward"), "每周报酬合成玉") }
         optional("训练室") { trainingRoom() }
@@ -115,13 +115,7 @@ internal class ArknightsReader(val data: JSONObject, uid: String, val receivedAt
             val finish = hire.optLong("completeWorkTime", -1).also { require(it in -1..32_503_680_000L) }
             WidgetMetric("公招刷新", count, 3, if (count < 3 && finish > 0) localTime(finish) else null, MetricTimer.NEXT_COMPLETION)
         }
-        dashboardOptional {
-            val meeting = building.getJSONObject("meeting")
-            val needReceive = meeting.getJSONObject("clue").getInt("needReceive").also { require(it in 0..7) }
-            val finish = meeting.optLong("completeWorkTime", -1).also { require(it in -1..32_503_680_000L) }
-            WidgetMetric("线索收集", needReceive, 7, recoveryAt = if (finish > 0) localTime(finish) else null,
-                timer = MetricTimer.NEXT_COMPLETION)
-        }
+        dashboardOptional { meetingClues() }
     }
 
     private fun dashboardProgress(label: String, value: JSONObject?) {

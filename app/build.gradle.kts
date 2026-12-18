@@ -12,8 +12,8 @@ android {
         applicationId = "cafe.miafetta.tsuki"
         minSdk = 33
         targetSdk = 37
-        versionCode = 93
-        versionName = "2.3.6"
+        versionCode = 94
+        versionName = "2.3.7"
         manifestPlaceholders["debugToolsEnabled"] = "false"
         testInstrumentationRunner = "cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation"
     }
@@ -82,6 +82,6 @@ dependencies {
         exclude(group = "androidx.compose.material3", module = "material3-android")
     }
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 }
 
