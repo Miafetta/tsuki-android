@@ -3,14 +3,17 @@ package cafe.miafetta.tsuki.widget
 import android.app.Activity
 import android.app.Instrumentation
 import android.os.Bundle
+import cafe.miafetta.tsuki.ui.UiTestEnvironment
 
 // No test framework dependency: run with adb shell am instrument -w <test package>/<runner>.
 class WidgetRenderInstrumentation : Instrumentation() {
     @Volatile var widgetEditorActivity: cafe.miafetta.tsuki.WidgetConfigActivity? = null
     val uiActivityCreated = java.util.concurrent.CountDownLatch(1)
     @Volatile var uiActivity: cafe.miafetta.tsuki.MainActivity? = null
+    internal val fixtures = UiTestEnvironment(this)
     var uiContentOnCreate: ((cafe.miafetta.tsuki.MainActivity) -> Unit)? = null
     override fun callActivityOnCreate(activity: Activity, state: Bundle?) {
+        fixtures.install(activity, redesignV4)
         super.callActivityOnCreate(activity, state)
         if (activity is cafe.miafetta.tsuki.WidgetConfigActivity) widgetEditorActivity = activity
         if (activity is cafe.miafetta.tsuki.MainActivity) {
@@ -32,8 +35,8 @@ class WidgetRenderInstrumentation : Instrumentation() {
 
     override fun onStart() {
         when {
-            lifecycle -> finishWith(cafe.miafetta.tsuki.ui.windowLifecycleVerification(this))
-            appUi || redesignV4 != null -> finishWith(cafe.miafetta.tsuki.ui.AppUiVerification(this).run(redesignV4))
+            lifecycle -> finishWith(fixtures.run { cafe.miafetta.tsuki.ui.windowLifecycleVerification(this) })
+            appUi || redesignV4 != null -> finishWith(fixtures.run { cafe.miafetta.tsuki.ui.AppUiVerification(this).run(redesignV4) })
             else -> runRenderCases()
         }
     }

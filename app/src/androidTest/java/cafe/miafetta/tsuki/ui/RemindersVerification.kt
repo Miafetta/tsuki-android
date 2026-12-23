@@ -12,16 +12,10 @@ import cafe.miafetta.tsuki.ui.state.ReminderRoleOption
 import cafe.miafetta.tsuki.ui.state.ThresholdSlider
 import cafe.miafetta.tsuki.ui.state.UiAccount
 import cafe.miafetta.tsuki.ui.state.UiNotifier
-import cafe.miafetta.tsuki.ui.state.UiPreferences
 import cafe.miafetta.tsuki.ui.state.UiReminders
-import cafe.miafetta.tsuki.ui.theme.Branding
 
 import android.os.Bundle
 import androidx.compose.ui.semantics.SemanticsNode
-import androidx.core.content.edit
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import cafe.miafetta.tsuki.MainActivity
 import cafe.miafetta.tsuki.clickLabel
 import cafe.miafetta.tsuki.core.reminder.ReminderCapabilities
@@ -41,67 +35,52 @@ import org.json.JSONObject
 // Each time both pages are left with "返回", one level at a time. What the pages show is checked in RemindersChecks.
 internal class RemindersVerification(private val runner: WidgetRenderInstrumentation, host: MainActivity) {
     private val writes = CopyOnWriteArrayList<String>()
-    private val fixture = AppState(host.applicationContext, UiNotifier {}) { method, _ -> answer(method) }
+    val fixture = AppState(host.applicationContext, UiNotifier {}) { method, _ -> answer(method) }
     private var current = host
     // Whether the fixture answers with REMINDERS_SAMPLE; read on the IO threads that run the fixture's calls.
     @Volatile private var sample = false
 
     fun run(): String {
-        val preferences = current.getSharedPreferences(UiPreferences.FILE, 0)
-        // Selecting fixture roles writes the selected-role preferences; the user's choices go back afterwards.
-        val saved = preferenceKeys.associateWith { preferences.getString(it, null) }
-        try {
-            val host = current
-            runner.runOnMainSync {
-                host.viewModelStore.clear()
-                ViewModelProvider(host, viewModelFactory { initializer { fixture } })[AppState::class.java]
-            }
-            recreate()
-            waitFor("Fixture roles did not load") { fixture.roles.size == 2 }
-            val account = onMain { fixture.accounts.single() }
-            val options = ReminderAccounts.options(account)
-            check(options.map { it.game } == SklandGame.entries) { "Fixture should list one role per game, in game order" }
-            openReminders(account, ReminderAccounts.NONE_ON)
-            openAccount(account)
-            onMain { RemindersChecks.accountPage(page(ACCOUNT_PAGE), accountTitle(account), options) }
-            leaveAccount()
-            leaveReminders()
-            sample = true
-            val summary = ReminderAccounts.summary(account, UiReminders.parse(REMINDERS_SAMPLE))
-            openReminders(account, summary)
-            openAccount(account)
-            val unfolded = checkSample(options.first())
-            leaveAccount()
-            leaveReminders()
-            check(writes.isEmpty()) { "Reminder writes were attempted: $writes" }
-            return "PASS: Me → 通知提醒 opened; master switch off, no status group while off; account row " +
-                "${accountTitle(account)} \"${ReminderAccounts.NONE_ON}\" before 后台运行, which is last with its note below " +
-                "the card; its page: " + options.joinToString { "${it.label} ${RemindersChecks.rows(it.game)} rows" } +
-                ", every menu \"${ReminderOptions.OFF}\", every switch off, no slider; reopened with an enabled rule in " +
-                "memory: row \"$summary\", $unfolded; Back returned to 通知提醒, then to Me, both times; no reminder write. " +
-                "Skipped (each needs a write or leaves the app): master switch and permission request, status group, " +
-                "choosing in a menu, the switches, dragging the slider, the steps of a value without a known limit, " +
-                "自启动与省电设置, the page without accounts and an account without roles"
-        } finally {
-            val last = current
-            runner.runOnMainSync { last.finish() }
-            val deadline = System.currentTimeMillis() + 5000
-            while (!last.isDestroyed && System.currentTimeMillis() < deadline) Thread.sleep(50)
-            preferences.edit(commit = true) {
-                saved.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
-            }
-        }
+        waitFor("Initial screen did not use the reminder fixture") { fixture.roles.size == 2 }
+        recreate()
+        waitFor("Fixture roles did not load") { fixture.roles.size == 2 }
+        val account = onMain { fixture.accounts.single() }
+        val options = ReminderAccounts.options(account)
+        check(options.map { it.game } == SklandGame.entries) { "Fixture should list one role per game, in game order" }
+        openReminders(account, ReminderAccounts.NONE_ON)
+        openAccount(account)
+        onMain { RemindersChecks.accountPage(page(ACCOUNT_PAGE), accountTitle(account), options) }
+        leaveAccount()
+        leaveReminders()
+        sample = true
+        val summary = ReminderAccounts.summary(account, UiReminders.parse(REMINDERS_SAMPLE))
+        openReminders(account, summary)
+        openAccount(account)
+        val unfolded = checkSample(options.first())
+        leaveAccount()
+        leaveReminders()
+        check(writes.isEmpty()) { "Reminder writes were attempted: $writes" }
+        return "PASS: Me → 通知提醒 opened; master switch off, no status group while off; account row " +
+            "${accountTitle(account)} \"${ReminderAccounts.NONE_ON}\" before 后台运行, which is last with its note below " +
+            "the card; its page: " + options.joinToString { "${it.label} ${RemindersChecks.rows(it.game)} rows" } +
+            ", every menu \"${ReminderOptions.OFF}\", every switch off, no slider; reopened with an enabled rule in " +
+            "memory: row \"$summary\", $unfolded; Back returned to 通知提醒, then to Me, both times; no reminder write. " +
+            "Skipped (each needs a write or leaves the app): master switch and permission request, status group, " +
+            "choosing in a menu, the switches, dragging the slider, the steps of a value without a known limit, " +
+            "自启动与省电设置, the page without accounts and an account without roles"
     }
 
-    // Reads answer from memory; reminder writes are refused and counted. Every other call gets an empty answer.
+    // Reads answer from memory. Writes are refused and reminder writes are also counted.
     private fun answer(method: String) = Bundle().apply {
         when (method) {
             Storage.OVERVIEW -> putString(Storage.JSON, OVERVIEW)
             Storage.REMINDERS -> putString(Storage.JSON, if (sample) REMINDERS_SAMPLE else REMINDERS_OFF)
+            Storage.CHARACTERS, Storage.DASHBOARD -> Unit
             in WRITES -> {
                 writes += method
                 putBoolean(Storage.ERROR, true)
             }
+            else -> putBoolean(Storage.ERROR, true)
         }
     }
 
@@ -197,7 +176,6 @@ internal class RemindersVerification(private val runner: WidgetRenderInstrumenta
         const val ENTRY = "通知提醒"
         const val ACCOUNT = "reminder-fixture"
         val WRITES = setOf(Storage.SAVE_REMINDER, Storage.DELETE_REMINDER, Storage.SET_REMINDERS_ENABLED)
-        val preferenceKeys = listOf(UiPreferences.ROLE) + Branding.games.map { UiPreferences.gameRole(it.first) }
 
         fun role(id: String, label: String, provider: String, server: String? = null) = JSONObject().put(Storage.ID, id)
             .put(Storage.LABEL, label).put(Storage.PROVIDER_ID, provider).apply { server?.let { put(Storage.SERVER, it) } }

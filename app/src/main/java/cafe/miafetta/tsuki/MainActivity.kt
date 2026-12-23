@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    // Set only by the in-process instrumentation before onCreate. Fixture resumes must not cancel real placements.
+    internal var skipPinCleanupForTest = false
     private val resumeTick = mutableIntStateOf(0)
     private val editingWidget = mutableStateOf<Int?>(null)
     private var lastStoppedAt = android.os.SystemClock.elapsedRealtime()
@@ -80,9 +82,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // HyperOS briefly pauses/resumes us before showing pin confirmation; only a real stop cancels a placement.
         val stoppedAt = lastStoppedAt
-        lifecycleScope.launch(Dispatchers.IO) { storageCall(StorageContract.CLEAR_PIN, Bundle().apply {
-            putLong(StorageContract.PIN_CANCEL_BEFORE, stoppedAt)
-        }) }
+        if (!BuildConfig.DEBUG || !skipPinCleanupForTest) {
+            lifecycleScope.launch(Dispatchers.IO) { storageCall(StorageContract.CLEAR_PIN, Bundle().apply {
+                putLong(StorageContract.PIN_CANCEL_BEFORE, stoppedAt)
+            }) }
+        }
         resumeTick.intValue++
     }
 }

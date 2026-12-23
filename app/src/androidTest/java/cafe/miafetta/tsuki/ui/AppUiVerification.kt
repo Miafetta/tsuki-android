@@ -2,16 +2,12 @@ package cafe.miafetta.tsuki.ui
 
 import cafe.miafetta.tsuki.ui.state.WidgetPreviewSource
 import cafe.miafetta.tsuki.ui.components.WidgetPreviews
-import cafe.miafetta.tsuki.ui.state.UiPreferences
-import androidx.core.content.edit
 import cafe.miafetta.tsuki.ui.state.UiRole
 
 import android.app.Activity
 import android.app.Instrumentation
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.provider.Settings
-import android.view.Surface
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +44,7 @@ class AppUiVerification(internal val runner: Instrumentation) {
     // Toasts the account editor asked for; the production app shows them through UiMessages.
     internal val editorMessages = java.util.concurrent.CopyOnWriteArrayList<String>()
     internal val fontScale = mutableStateOf(1f)
+    internal val systemDensity = mutableStateOf(false)
     internal val configBusy = mutableStateOf(false)
     internal val configTheme = mutableStateOf("LIGHT")
     internal val longNames = mutableStateOf(false)
@@ -64,23 +61,11 @@ class AppUiVerification(internal val runner: Instrumentation) {
     }
 
     fun run(redesignV4: String? = null): Pair<Boolean, String> {
-        var activity: MainActivity? = null
         val folder = File(targetContext.getExternalFilesDir(null), "ui-tests-native").apply { mkdirs() }
-        // Restore the user's rotation lock afterwards; unfreezing alone would turn auto-rotate on. web-login-kill never
-        // reaches the restore, so the pair leaves rotation alone.
-        val freezeRotation = redesignV4 !in listOf("dock","web-login-kill", "web-login-after-kill")
-        val resolver = targetContext.contentResolver
-        val autoRotate = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 1
-        val userRotation = Settings.System.getInt(resolver, Settings.System.USER_ROTATION, Surface.ROTATION_0)
-        // Fixture roles are written to the selected-role preference; put the user's choice back afterwards.
-        val preferences = targetContext.getSharedPreferences(UiPreferences.FILE, 0)
-        val savedRole = preferences.getString(UiPreferences.ROLE, null)
         try {
-            if (freezeRotation) check(uiAutomation.setRotation(Surface.ROTATION_0))
             uiAutomation.shell("am start -n cafe.miafetta.tsuki/.MainActivity -f 0x10008000")
             check(hostRunner.uiActivityCreated.await(10, TimeUnit.SECONDS)) { "MainActivity did not start" }
             val host = checkNotNull(hostRunner.uiActivity)
-            activity = host
             // HyperOS scales the window while opening it; captures must start after that animation settles.
             uiAutomation.waitForIdle(1500, 10_000)
             standaloneScenario(redesignV4, host, folder)?.let { return true to it }
@@ -93,20 +78,10 @@ class AppUiVerification(internal val runner: Instrumentation) {
             redesignV4?.let { return true to fixtureScenario(it, host) }
             return true to "PASS ${fullSuite(host, folder)} native UI cases; screenshots: ${folder.absolutePath}"
         } catch (failure: Throwable) {
-            uiAutomation.takeScreenshot()?.let { bitmap ->
-                File(folder, "failure.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
+            if (redesignV4?.startsWith("widget-editor") != true && redesignV4?.startsWith("web-login") != true) {
+                runCatching { capture(folder, "failure") }.exceptionOrNull()?.let(failure::addSuppressed)
             }
             return false to failure.stackTraceToString()
-        } finally {
-            // A scenario may have recreated the activity; finish the current one.
-            (hostRunner.uiActivity ?: activity)?.let { runOnMainSync { it.finish() } }
-            val deadline = System.currentTimeMillis() + 5000
-            while (hostRunner.uiActivity?.isDestroyed == false && System.currentTimeMillis() < deadline) Thread.sleep(50)
-            preferences.edit(commit = true) {
-                if (savedRole == null) remove(UiPreferences.ROLE) else putString(UiPreferences.ROLE, savedRole)
-            }
-            if (freezeRotation) uiAutomation.setRotation(if (autoRotate) android.app.UiAutomation.ROTATION_UNFREEZE else userRotation)
         }
     }
 
@@ -128,10 +103,10 @@ class AppUiVerification(internal val runner: Instrumentation) {
             "PASS: cache errors deduplicated, success/role reset, queued messages survive STOP for 5.5 seconds, " +
                 "shown messages never replay, three immediate recreations deliver once"
         }
-        "session-restore" -> SessionRestoreVerification(hostRunner, host).run()
+        "session-restore" -> hostRunner.fixtures.session.run()
         "page-swipe" -> PageSwipeVerification(hostRunner, host).run()
         // Read-only: in-memory AppState, every reminder write refused; see RemindersVerification.kt.
-        "reminders" -> RemindersVerification(hostRunner, host).run()
+        "reminders" -> hostRunner.fixtures.reminders.run()
         // Loads the official start page (no sign-in); see WebLoginVerification.kt.
         "web-login" -> verifyWebLogin(host, File(folder.parentFile, "web-login").apply { mkdirs() })
         "web-login-kill" -> killDuringWebLogin(host, File(folder.parentFile, "web-login").apply { mkdirs() })
@@ -245,9 +220,13 @@ class AppUiVerification(internal val runner: Instrumentation) {
     }
 
     internal fun capture(folder: File, name: String) {
+        val file = File(folder, "$name.png")
+        val parent = checkNotNull(file.parentFile)
+        check(parent.mkdirs() || parent.isDirectory) { "Cannot create screenshot directory" }
         val bitmap = requireNotNull(uiAutomation.takeScreenshot())
-        check(bitmap.width > 0 && bitmap.height > 0)
-        File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+        try {
+            check(bitmap.width > 0 && bitmap.height > 0)
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { bitmap.recycle() }
     }
 }

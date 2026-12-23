@@ -41,17 +41,10 @@ private class WindowLifecycleCheck(private val runner: WidgetRenderInstrumentati
             return true to "PASS: normal portrait recreation retains ViewModel, busy state, palette, list position and account name; " +
                 "credential cleared; no account saved"
         } catch (failure: Throwable) {
-            ui.takeScreenshot()?.let { bitmap ->
-                java.io.File(runner.targetContext.getExternalFilesDir(null), "lifecycle-failure.png").outputStream().use {
-                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-                }
-                bitmap.recycle()
-            }
+            runCatching {
+                AppUiVerification(runner).capture(checkNotNull(runner.targetContext.getExternalFilesDir(null)), "lifecycle-failure")
+            }.exceptionOrNull()?.let(failure::addSuppressed)
             return false to failure.stackTraceToString()
-        }
-        finally {
-            runner.uiContentOnCreate = null
-            current?.let { runner.runOnMainSync { it.finish() } }
         }
     }
 
@@ -113,6 +106,7 @@ private class WindowLifecycleCheck(private val runner: WidgetRenderInstrumentati
         lateinit var retained: AppState
         runner.runOnMainSync {
             retained = ViewModelProvider(checkNotNull(current))[AppState::class.java]
+            check(retained.selections.preferences == null && checkNotNull(current).skipPinCleanupForTest)
             retained.busy = true
         }
         recreate()

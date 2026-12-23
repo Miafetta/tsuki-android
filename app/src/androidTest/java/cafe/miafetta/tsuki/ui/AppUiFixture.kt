@@ -38,7 +38,7 @@ internal fun fixtureSnapshot(): WidgetSnapshot {
 
 @Composable
 internal fun AppUiVerification.FixtureApp(host: MainActivity, redesignV4: String?) {
-    val uiDensity = if (redesignV4 == "dock") host.resources.displayMetrics.density
+    val uiDensity = if (redesignV4 == "dock" || systemDensity.value) host.resources.displayMetrics.density
         else host.resources.displayMetrics.widthPixels / 360f
     CompositionLocalProvider(LocalDensity provides Density(uiDensity, fontScale.value)) {
         TsukiAppTheme(theme.value) {

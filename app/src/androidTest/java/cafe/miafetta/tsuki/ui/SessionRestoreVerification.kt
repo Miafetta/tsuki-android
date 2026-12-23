@@ -8,11 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import cafe.miafetta.tsuki.MainActivity
 import cafe.miafetta.tsuki.StorageContract
 import cafe.miafetta.tsuki.core.SnapshotJson
@@ -21,7 +17,6 @@ import cafe.miafetta.tsuki.core.WidgetSnapshot
 import cafe.miafetta.tsuki.ui.state.AppState
 import cafe.miafetta.tsuki.ui.state.ConfigSheet
 import cafe.miafetta.tsuki.ui.state.UiNotifier
-import cafe.miafetta.tsuki.ui.state.UiPreferences
 import cafe.miafetta.tsuki.ui.state.UiSession
 import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 import java.util.concurrent.atomic.AtomicInteger
@@ -31,46 +26,33 @@ internal class SessionRestoreVerification(private val runner: WidgetRenderInstru
     private val reads = AtomicInteger()
     private val snapshot = SnapshotJson.write(WidgetSnapshot("测试博士", listOf(WidgetMetric("理智", 1, 2)),
         System.currentTimeMillis())).toString()
-    private val fixture = AppState(host.applicationContext, UiNotifier {}) { method, _ ->
+    val fixture = AppState(host.applicationContext, UiNotifier {}) { method, _ ->
         Bundle().apply {
-            if (method == StorageContract.OVERVIEW) putString(StorageContract.JSON, OVERVIEW)
-            if (method == StorageContract.DASHBOARD) {
-                reads.incrementAndGet()
-                putString(StorageContract.SNAPSHOT, snapshot)
+            when (method) {
+                StorageContract.OVERVIEW -> putString(StorageContract.JSON, OVERVIEW)
+                StorageContract.DASHBOARD -> {
+                    reads.incrementAndGet()
+                    putString(StorageContract.SNAPSHOT, snapshot)
+                }
+                StorageContract.CHARACTERS -> Unit
+                else -> putBoolean(StorageContract.ERROR, true)
             }
         }
     }
     private var current = host
 
     fun run(): String {
-        val preferences = current.getSharedPreferences(UiPreferences.FILE, 0)
-        val savedRole = preferences.getString(UiPreferences.ROLE, null)
-        try {
-            val host = current
-            runner.runOnMainSync {
-                host.viewModelStore.clear()
-                ViewModelProvider(host, viewModelFactory { initializer { fixture } })[AppState::class.java]
-            }
-            recreate()
-            waitFor("Fixture roles did not load") { fixture.roles.size == 2 && reads.get() > 0 }
-            repeat(2) { round ->
-                val count = foregroundReads()
-                check(count == 1) { "Foreground $round read the overview cache $count times" }
-            }
-            verifyRecreation()
-            verifySaver()
-            return "PASS: two foreground resumes read the overview cache once each; recreation keeps page, selected role and " +
-                "open config sheet; UiSession restores catalog, edit sheet, pending pin, permission dialog and settings wait"
-        } finally {
-            runner.uiContentOnCreate = null
-            val last = current
-            runner.runOnMainSync { last.finish() }
-            val deadline = System.currentTimeMillis() + 5000
-            while (!last.isDestroyed && System.currentTimeMillis() < deadline) Thread.sleep(50)
-            preferences.edit(commit = true) {
-                if (savedRole == null) remove(UiPreferences.ROLE) else putString(UiPreferences.ROLE, savedRole)
-            }
+        waitFor("Initial screen did not use the session fixture") { fixture.loaded && reads.get() > 0 }
+        recreate()
+        waitFor("Fixture roles did not load") { fixture.roles.size == 2 && reads.get() > 0 }
+        repeat(2) { round ->
+            val count = foregroundReads()
+            check(count == 1) { "Foreground $round read the overview cache $count times" }
         }
+        verifyRecreation()
+        verifySaver()
+        return "PASS: two foreground resumes read the overview cache once each; recreation keeps page, selected role and " +
+            "open config sheet; UiSession restores catalog, edit sheet, pending pin, permission dialog and settings wait"
     }
 
     private fun foregroundReads(): Int {

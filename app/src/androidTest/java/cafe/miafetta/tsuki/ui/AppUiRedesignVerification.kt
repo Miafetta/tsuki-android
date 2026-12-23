@@ -120,7 +120,9 @@ private fun AppUiVerification.redesignConfigMenus(host: Activity, folder: File) 
     click("部件")
     framesUntil(host) { page.intValue == 1 }
     capture(folder, "04-widgets-light")
+    // Popup windows use the system density. Their sheet must use the same dp scale for the anchor checks.
     runOnMainSync {
+        systemDensity.value = true
         dialog.value = "widget-new"
         configTheme.value = "LIGHT"
     }
@@ -159,6 +161,8 @@ private fun AppUiVerification.redesignConfigMenus(host: Activity, folder: File) 
     runOnMainSync { check(composeNodes(host).any { it.config.getOrNull(SemanticsProperties.TestTag) == "config-preview:DARK" }) }
     // The new-widget sheet's head has 返回 where the edit head has 关闭.
     click("返回")
+    frames(host)
+    runOnMainSync { systemDensity.value = false }
     frames(host)
 }
 
