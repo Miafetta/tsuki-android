@@ -7,9 +7,13 @@ class WidgetUpdateCoordinator(
 ) {
     private val requests = mutableMapOf<Int, Any>()
 
-    @Synchronized fun configure(config: WidgetInstanceConfig): Boolean {
+    internal fun validate(config: WidgetInstanceConfig) {
         val adapter = adapter(config)
         require(adapter.characters.any { it.accountId == config.accountId && it.characterId == config.characterId })
+    }
+
+    @Synchronized fun configure(config: WidgetInstanceConfig): Boolean {
+        validate(config)
         val previous = repository.read(config.widgetId)
         if (previous != null && previous.config.sameDataBinding(config) &&
             previous.config.simulateFailure == config.simulateFailure) {

@@ -48,8 +48,14 @@ internal class WidgetPinRequest(private val file: File) {
             values.getProperty("account"), values.getProperty("character"), theme, values.getProperty("failure").toBooleanStrict())
     }
 
+    fun discard(accountId: String, keep: (String, String) -> Boolean = { _, _ -> false }) {
+        val values = read() ?: return
+        if (values.getProperty("account") != accountId) return
+        if (!keep(values.getProperty("provider", ""), values.getProperty("character", ""))) clear()
+    }
+
     fun clear(token: String? = null, before: Long? = null) {
-        val values = read()
+        val values = if (token != null || before != null) read() else null
         if (token != null && values?.getProperty("token") != token) return
         if (before != null && (values?.getProperty("time")?.toLong() ?: return) >= before) return
         if (file.exists() && !file.delete()) throw java.io.IOException("Cannot clear widget placement")

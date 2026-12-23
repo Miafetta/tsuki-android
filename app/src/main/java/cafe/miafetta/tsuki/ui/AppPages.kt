@@ -66,7 +66,7 @@ private fun LazyListScope.appMe(controller: AppController, activity: Activity, b
             val summary = if (count == 0) {
                 "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，之后可以重新添加。"
             } else {
-                "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，并解除 $count 个小部件的绑定。桌面上的这些小部件将显示为未配置，需手动移除。"
+                "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，并解除 $count 个小部件的绑定。可在桌面上重新配置这些小部件。"
             }
             confirmation = Confirmation(title, summary, Storage.LOGOUT, Bundle().apply { putString(Storage.ACCOUNT_ID, account.id) })
         }, onPrivacy = { nav.push(AppRoute.Privacy) }, onLicenses = { nav.push(AppRoute.Licenses) },
@@ -77,7 +77,7 @@ private fun LazyListScope.appMe(controller: AppController, activity: Activity, b
         },
         onProbe = { pin(Bundle().apply { putBoolean("probe", true) }) },
         onReset = {
-            confirmation = Confirmation("清空所有账号数据？", "将清除所有账号的 Cred、角色数据和小部件绑定，之后需要重新添加账号。桌面上的小部件需手动移除。",
+            confirmation = Confirmation("清空所有账号数据？", "将清除所有账号的 Cred、角色数据和小部件绑定。重新添加账号后，可在桌面上重新配置小部件。",
                 Storage.RESET_ACCOUNTS, Bundle())
         },
         showTools = BuildConfig.DEBUG && activity.intent.getBooleanExtra("diagnostics", false),

@@ -50,6 +50,23 @@ class WidgetPinRequestTest {
         assertFalse(store.pending)
     }
 
+    @Test fun deletingAnAccountOrRemovingARoleClearsOnlyItsPlacement() {
+        prepare()
+        store.discard("account-1")
+        assertTrue(store.pending)
+        store.discard("account") { provider, character -> provider == "skland" && character == "role" }
+        assertTrue(store.pending)
+        WidgetPinRequest(file).discard("account")
+        assertFalse(store.pending)
+        val otherGame = config.copy(providerId = "skland.endfield", featureId = "endfield.status", characterId = "1~role")
+        store.prepare("second", otherGame, setOf(10, 11), 1000, 2)
+        store.discard("account") { provider, _ -> provider == "skland" }
+        assertFalse(store.pending)
+        prepare()
+        store.clear()
+        assertFalse(WidgetPinRequest(file).pending)
+    }
+
     @Test fun returningToAppCancelsUnconsumedPlacement() {
         prepare()
         store.clear()

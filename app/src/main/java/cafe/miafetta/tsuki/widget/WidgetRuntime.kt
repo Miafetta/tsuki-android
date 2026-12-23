@@ -39,7 +39,7 @@ import java.util.concurrent.Executors
 // Process-wide state of the :widgetProvider process. Account sign-in and sign-out live in WidgetRuntimeAccounts.kt.
 internal class WidgetRuntime private constructor(internal val application: Application) {
     internal val repository = FileWidgetRepository(File(application.noBackupFilesDir, "widgets"))
-    private val pinRequest = WidgetPinRequest(File(application.noBackupFilesDir, "pending-pin.properties"))
+    internal val pinRequest = WidgetPinRequest(File(application.noBackupFilesDir, "pending-pin.properties"))
     internal val accounts: AccountRepository = FileAccountRepository(File(application.noBackupFilesDir, "accounts/v1.bin"),
         CredentialCipher(AndroidCredentialKey::get))
     internal val client = SklandClient(SklandHttpsTransport())
@@ -76,6 +76,8 @@ internal class WidgetRuntime private constructor(internal val application: Appli
     private fun owned() = StatusWidgetProvider.owned(application)
 
     @Synchronized fun preparePin(token: String, config: WidgetInstanceConfig) {
+        require(config.providerId == fake.id || !config.simulateFailure)
+        coordinator.validate(config)
         pinRequest.prepare(token, config, owned().toSet(), SystemClock.elapsedRealtime(), bootCount())
     }
 

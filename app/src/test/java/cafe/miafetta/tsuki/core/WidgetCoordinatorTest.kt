@@ -10,6 +10,22 @@ import org.junit.rules.TemporaryFolder
 
 // Update coordinator: refresh results, rebinding, adapter contract and changes made while a fetch is running.
 class WidgetCoordinatorTest : WidgetFrameworkFixture() {
+    @Test fun validatingAPlacementDoesNotBindAnInstanceAndRechecksTheRoleOnSave() {
+        val repository = repository()
+        val source = object : DataSourceAdapter by adapter {
+            override var characters = adapter.characters
+        }
+        val definition = WidgetDefinition(config().featureId, source.id)
+        val coordinator = WidgetUpdateCoordinator(repository, mapOf(definition.id to definition), mapOf(source.id to source))
+        coordinator.validate(config())
+        assertNull(repository.read(10))
+        source.characters = source.characters.filterNot { it.accountId == "demo-1" }
+        assertThrows(IllegalArgumentException::class.java) { coordinator.validate(config()) }
+        assertThrows(IllegalArgumentException::class.java) { coordinator.configure(config()) }
+        assertNull(repository.read(10))
+        assertTrue(coordinator.configure(config(account = "demo-2")))
+    }
+
     @Test fun failedRefreshRetainsLastSuccessfulSnapshotAndItsTime() {
         val repository = repository()
         val coordinator = coordinator(repository)

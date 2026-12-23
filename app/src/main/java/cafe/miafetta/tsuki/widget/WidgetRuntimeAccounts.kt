@@ -36,6 +36,7 @@ private fun WidgetRuntime.login(name: String, cred: String, updatingId: String?,
         accountGeneration++
         if (existing != null && (existing.cred != cred || existing.roles != roles)) {
             previousCred = existing.cred.takeIf { it != cred }
+            pinRequest.discard(existing.id) { provider, uid -> roles.any { it.game.providerId == provider && it.uid == uid } }
             sklandGames.forEach { it.forget(existing.id) }
             roleData.clear(existing.id)
             // Widgets keep their binding when the role is still on the account; otherwise they become unconfigured.
@@ -72,6 +73,7 @@ internal fun WidgetRuntime.logout(accountId: String) {
     synchronized(this) {
         accountGeneration++
         cred = accounts.list().singleOrNull { it.id == accountId }?.cred
+        pinRequest.discard(accountId)
         accounts.delete(accountId)
         sklandGames.forEach { it.forget(accountId) }
         roleData.clear(accountId)
@@ -79,11 +81,13 @@ internal fun WidgetRuntime.logout(accountId: String) {
         forgetReminders(accountId)
     }
     if (cred != null) client.forget(cred)
+    application.contentResolver.notifyChange(WidgetStorageProvider.URI, null)
 }
 
 internal fun WidgetRuntime.resetAccounts() {
     synchronized(this) {
         accountGeneration++
+        pinRequest.clear()
         clearAccountWidgets(null)
         accounts.clear()
         sklandGames.forEach { it.forget() }
@@ -92,6 +96,7 @@ internal fun WidgetRuntime.resetAccounts() {
         clearReminders()
     }
     client.clear()
+    application.contentResolver.notifyChange(WidgetStorageProvider.URI, null)
 }
 
 private fun WidgetRuntime.clearAccountWidgets(accountId: String?) {
