@@ -79,7 +79,7 @@
 - 新增 `res/xml/<游戏>_widget_info.xml`、布局与资源，命名不能与 `status_widget_*` 冲突。`previewLayout` 用带中性示例数据的静态预览布局，`initialLayout` 用加载占位布局，参照 `status_widget_preview_*` 与 `status_widget_loading_*`。
 - 在 `strings.xml` 中新增小部件名称，沿用官方小组件的名称。外观照官方：官方固定一种外观就只做一个 Provider（例如终末地固定深色）；官方随系统外观切换，就做一个 Provider，用 `values-night` 资源跟随系统；不再像《明日方舟》那样拆成浅色、深色两个部件（这两个部件为已放置的实例保留，名称都是官方的“明日方舟数据工具”，不加配色后缀）。部件页与部件面板通过 `widgetName` 显示同一个名称，不要另写一份。
 - 渲染逻辑放在新的 Renderer 中。`widget` 包不能引用 Compose 或 `ui` 包。
-- 首次发布后，把新资源的 ID 追加到 `app/widget-resource-ids.txt`，此后不再改变。
+- 在首次正式发布前，确认新资源编号并追加到 `app/widget-resource-ids.txt`，核对已有映射未变。编号的保留与退役遵循[开发约束 §1](DEVELOPMENT_CONSTRAINTS.md#1-已安装实例兼容)。
 
 ### 3.6 应用界面
 
