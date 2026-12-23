@@ -2,7 +2,6 @@ package cafe.miafetta.tsuki.ui.state
 
 import cafe.miafetta.tsuki.StorageContract as Storage
 
-import androidx.core.content.edit
 import android.app.Activity
 import android.database.ContentObserver
 import android.os.Handler
@@ -61,6 +60,11 @@ internal fun ControllerNavigationEffects(controller: AppController, activity: Ac
 internal fun ControllerDataEffects(controller: AppController, activity: Activity, resumeTick: Int,
     overviewWidgetId: Int?, overviewRoleKey: String?) = with(controller) {
     val awaitingOverview = overviewTargetPending(controller, overviewWidgetId, overviewRoleKey)
+    LaunchedEffect(state.selections.generation) {
+        state.discardRemovedRoles()
+        session.discardRemovedRoles(state.selections)
+        catalogSnapshots = emptyMap()
+    }
     var loadedResume by remember { mutableStateOf<Int?>(null) }
     // Once per activity: the first overview read has finished and the frame showing it is drawn. This is what
     // `am start -W` and the system report as "Fully drawn".
@@ -102,28 +106,31 @@ internal fun ControllerDataEffects(controller: AppController, activity: Activity
         onDispose { activity.contentResolver.unregisterContentObserver(observer) }
     }
     // "全部小部件" previews every game's widget with that game's own role, whatever the overview tab shows.
-    LaunchedEffect(page, state.finishedLoads, selected?.key, previewVersion) {
+    LaunchedEffect(page, state.finishedLoads, selected?.key, previewVersion, state.selections.generation) {
         if (page != AppPage.WIDGETS) return@LaunchedEffect
-        catalogSnapshots = Branding.games.associate { (game, _) -> game to gameRole(game)?.let { state.previewSnapshot(it) } }
+        val generation = state.selections.generation
+        val snapshots = Branding.games.associate { (game, _) -> game to gameRole(game)?.let { state.previewSnapshot(it) } }
+        if (generation == state.selections.generation) catalogSnapshots = snapshots
     }
     val selected = selected
     // While a widget tap is unresolved, skip the remembered role so it is not written back or refreshed in its place.
     LaunchedEffect(selected?.key, page, resumeTick, awaitingOverview) {
-        if (selected != null && page == AppPage.OVERVIEW && !awaitingOverview) {
+        if (selected != null && selected.key == controller.selected?.key && state.selections.allows(selected.key) &&
+            page == AppPage.OVERVIEW && !awaitingOverview) {
             selectedKey = selected.key
-            preferences.edit {
-                putString(UiPreferences.ROLE, selected.key)
-                putString(UiPreferences.gameRole(selected.game), selected.key)
-            }
-            state.dashboard(selected)
-            if (dashboardNeedsRefresh(state.data.snapshot, System.currentTimeMillis()) &&
-                state.data.failure == null && state.error.isEmpty() && !state.refreshing) {
+            state.selections.remember(selected)
+            val read = state.dashboard(selected)
+            if (shouldRefreshDashboard(read, System.currentTimeMillis()) && selected.key == controller.selected?.key &&
+                state.error.isEmpty() && !state.refreshing) {
                 state.refreshing = true
                 scope.launch { try { state.dashboard(selected, true) } finally { state.refreshing = false } }
             }
         }
     }
 }
+
+internal fun shouldRefreshDashboard(read: RoleData?, now: Long) =
+    read != null && read.failure == null && dashboardNeedsRefresh(read.snapshot, now)
 
 // A widget tap selects that widget's role once, after a load has finished listing widgets and roles; a load cancelled
 // by rotation or a page switch does not count, otherwise the tap would be spent on empty lists. The pending id is

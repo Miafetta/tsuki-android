@@ -19,12 +19,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNotifier(context),
+    val selections: RoleSelections = RoleSelections(),
     private val call: (String, Bundle) -> Bundle = { method, extras -> context.applicationContext.storageCall(method,
         extras) }) : AndroidViewModel(context.applicationContext as Application) {
     var accounts by mutableStateOf(emptyList<UiAccount>())
@@ -53,7 +53,6 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
     private var request = 0
     private var refreshingRole = ""
     private var initialLoad: Deferred<Unit>? = null
-    private val overviewRead = Mutex()
     val roles get() = accounts.flatMap { it.roles }
 
     // Starts the first overview read as soon as the screen asks for its state, so the IPC and a cold :widgetProvider
@@ -71,7 +70,8 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         read()
     }
 
-    private suspend fun read() = overviewRead.withLock {
+    private suspend fun read() = selections.overviewRead.withLock {
+        val generation = selections.generation
         try {
             val result = withContext(Dispatchers.IO) { call(Storage.OVERVIEW, Bundle()) }
             if (result.getBoolean(Storage.ERROR)) {
@@ -84,10 +84,8 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
                 parseAccounts(json) to parseWidgets(json)
             }
             val loadedChoices = if (cafe.miafetta.tsuki.BuildConfig.DEBUG) readChoices() else loadedAccounts.flatMap { it.roles }
-            if (accounts.map { it.id } != loadedAccounts.map { it.id }) {
-                previewCache.evictAll()
-                shownData.clear()
-            }
+            if (!selections.loaded(generation, loadedAccounts.flatMap { it.roles })) return@withLock
+            clearRemovedData()
             accounts = loadedAccounts
             widgets = loadedWidgets
             choices = loadedChoices
@@ -101,6 +99,28 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         }
     }
 
+    private fun clearRemovedData() {
+        if (roles.any { !selections.allows(it.key) }) previewCache.evictAll()
+        shownData.keys.retainAll { selections.allows(it) }
+        if (dataKey.isNotEmpty() && !selections.allows(dataKey)) {
+            request++
+            dataKey = ""
+            data = RoleData()
+            readFailures.clear()
+        }
+    }
+
+    // A successful logout is authoritative even when the following overview cannot be read.
+    fun discardRemovedRoles() {
+        clearRemovedData()
+        accounts = accounts.mapNotNull { account ->
+            val kept = account.roles.filter { selections.allows(it.key) }
+            if (kept.isEmpty()) null else account.copy(roles = kept)
+        }
+        choices = choices.filter { it.provider !in SHOWN_PROVIDERS || selections.allows(it.key) }
+        widgets = widgets.map(selections::unbindRemovedRole)
+    }
+
     private suspend fun readChoices(): List<UiRole> {
         val characters = withContext(Dispatchers.IO) { call(Storage.CHARACTERS, Bundle()) }
         val ids = characters.getStringArrayList(Storage.ACCOUNT_IDS) ?: arrayListOf()
@@ -111,9 +131,11 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         return ids.indices.map { i -> UiRole(ids[i], labels[i].substringBefore(" · "), roles[i], labels[i], providers[i]) }
     }
 
-    suspend fun dashboard(role: UiRole, refresh: Boolean = false) {
-        if (refreshingRole == role.key) return
+    suspend fun dashboard(role: UiRole, refresh: Boolean = false): RoleData? {
+        if (refreshingRole == role.key || !selections.allows(role.key)) return null
         val token = ++request
+        val generation = selections.generation
+        fun current() = token == request && dataKey == role.key && generation == selections.generation && selections.allows(role.key)
         if (dataKey != role.key) {
             readFailures.clear()
             data = shownData[role.key] ?: RoleData()
@@ -123,13 +145,13 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         val result = try {
             withContext(Dispatchers.IO) { call(if (refresh) Storage.REFRESH_ROLE else Storage.DASHBOARD, role.extras()) }
         } finally { if (refresh && refreshingRole == role.key) refreshingRole = "" }
-        if (token != request || dataKey != role.key) return
+        if (!current()) return null
         fun reportFailure(text: String) {
             if (refresh) messages.send(text) else readFailures.send(role, text)
         }
         if (result.getBoolean(Storage.ERROR)) {
             appFailureText(result.getString(Storage.FAILURE)).takeIf { it.isNotEmpty() }?.let(::reportFailure)
-            return
+            return null
         }
         try {
             val parsed = withContext(Dispatchers.Default) {
@@ -137,13 +159,15 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
                     result.getString(Storage.FAILURE)?.let(RefreshFailure::valueOf), result.getLong(Storage.RETRY_AT))
             }
             // Parsing suspended; a newer request or role switch wins.
-            if (token != request || dataKey != role.key) return
+            if (!current()) return null
             data = parsed
             shownData[role.key] = parsed
             readFailures.clear()
             if (refresh) data.failure?.let { appFailureText(it.name) }?.takeIf { it.isNotEmpty() }?.let(messages::send)
-        } catch (_: org.json.JSONException) { reportFailure("本地数据异常，请刷新") }
-        catch (_: IllegalArgumentException) { reportFailure("本地数据异常，请刷新") }
+            return parsed
+        } catch (_: org.json.JSONException) { if (current()) reportFailure("本地数据异常，请刷新") }
+        catch (_: IllegalArgumentException) { if (current()) reportFailure("本地数据异常，请刷新") }
+        return null
     }
 
     suspend fun previewSnapshot(role: UiRole): WidgetSnapshot? = withContext(Dispatchers.IO) {
@@ -152,7 +176,7 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         try { result.getString(Storage.SNAPSHOT)?.let { SnapshotJson.read(JSONObject(it)) } }
         catch (_: org.json.JSONException) { null }
         catch (_: IllegalArgumentException) { null }
-    }
+    }.takeIf { selections.allows(role.key) }
 
     // The Skland nickname for a Cred in the account editor, or null when it cannot be read. It is only a suggestion for
     // the optional name, so a failure is not reported and does not touch busy: adding the account stays available.
@@ -176,6 +200,10 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
                 if (inlineError) error = message else messages.send(message)
                 false
             } else {
+                if (method == Storage.LOGOUT || method == Storage.RESET_ACCOUNTS) {
+                    selections.forget(if (method == Storage.LOGOUT) requireNotNull(extras.getString(Storage.ACCOUNT_ID)) else null)
+                    discardRemovedRoles()
+                }
                 load()
                 completedAction = method
                 true

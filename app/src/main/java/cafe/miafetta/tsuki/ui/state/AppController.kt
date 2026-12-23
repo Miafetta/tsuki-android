@@ -26,7 +26,7 @@ internal class AppController(
     val preferences: SharedPreferences,
     val nav: NavController,
     val draft: AccountDraft,
-    session: UiSession,
+    val session: UiSession,
     private val activity: ComponentActivity,
 ) {
     var blur by mutableStateOf(preferences.getBoolean(UiPreferences.BLUR, true))
@@ -59,11 +59,12 @@ internal class AppController(
     fun gameRole(game: String): UiRole? {
         if (game == selectedGame) return selected
         val roles = state.roles.filter { it.game == game }
-        val remembered = preferences.getString(UiPreferences.gameRole(game), null)
+        val remembered = state.selections.preferences?.getString(UiPreferences.gameRole(game), null)
         return roles.firstOrNull { it.key == remembered } ?: roles.firstOrNull()
     }
 
     fun selectRole(role: UiRole) {
+        if (!state.selections.allows(role.key)) return
         selectedGame = role.game
         selectedKey = role.key
     }
@@ -72,8 +73,9 @@ internal class AppController(
     fun selectGame(game: String) {
         if (game == selectedGame) return
         selectedGame = game
-        selectedKey = preferences.getString(UiPreferences.gameRole(game), null)
-            ?: preferences.getString(UiPreferences.ROLE, "")?.takeIf { gameOfKey(it) == game } ?: ""
+        val prefs = state.selections.preferences
+        selectedKey = prefs?.getString(UiPreferences.gameRole(game), null)
+            ?: prefs?.getString(UiPreferences.ROLE, "")?.takeIf { gameOfKey(it) == game } ?: ""
     }
 
     fun changeTheme(value: String) {
@@ -124,6 +126,7 @@ internal class AppController(
     fun place(config: Bundle) {
         pendingPin = null
         permissionDialog = false
+        if (!state.selections.allowsPin(config)) return
         waitingSettings = false
         activity.lifecycleScope.launch {
             if (state.placing) return@launch
@@ -145,6 +148,7 @@ internal class AppController(
         }
     }
     fun pin(config: Bundle) {
+        if (!state.selections.allowsPin(config)) return
         if (DesktopShortcutPermission.check(activity) == DesktopShortcutPermission.State.GRANTED) place(config)
         else {
             pendingPin = config

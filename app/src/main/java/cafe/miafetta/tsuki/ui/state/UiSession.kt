@@ -17,6 +17,15 @@ internal class UiSession(page: Int, selectedKey: String, configSheet: ConfigShee
     var permissionDialog by mutableStateOf(false)
     var waitingSettings by mutableStateOf(false)
 
+    fun discardRemovedRoles(selections: RoleSelections) {
+        if (!selections.allows(selectedKey)) selectedKey = ""
+        if (pendingPin?.let(selections::allowsPin) == false) {
+            pendingPin = null
+            permissionDialog = false
+            waitingSettings = false
+        }
+    }
+
     companion object {
         val Saver = listSaver<UiSession, Any?>(
             save = {
