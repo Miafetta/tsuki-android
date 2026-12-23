@@ -2,6 +2,12 @@
 
 本文件记录面向用户的变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.3.8]
+
+### 改进
+
+- 重绘应用自适应图标与通知状态栏图标：采用暖瓷白底与暮蓝新月配柔雾灰光残弧的扁平几何设计（与 Hikari 构成同系列双生图标），同步更新单色主题图标、通知状态栏单色图标及 README 展示图；桌面小部件布局与元数据未改动（`miuiWidgetVersion` 仍为 58）。
+
 ## [2.3.7]
 
 ### 修复

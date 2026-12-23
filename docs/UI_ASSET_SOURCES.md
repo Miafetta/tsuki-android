@@ -36,4 +36,4 @@
 
 ## Tsuki 自有素材
 
-- 应用图标（夜空新月：`mipmap-anydpi/ic_launcher*.xml` 自适应图标，背景、前景与主题图标单色层为 `drawable/ic_launcher_*.xml`）与通知状态栏单色图标（`drawable/ic_reminder.xml`，由夜空新月单色层缩放派生）为本项目自绘的 VectorDrawable，随代码以 MIT 许可发布。README 中的 `docs/assets/Tsuki.png` 由同一图标渲染而成。
+- 应用图标（灰光新月：`mipmap-anydpi/ic_launcher*.xml` 自适应图标，背景、前景与主题图标单色层为 `drawable/ic_launcher_*.xml`）与通知状态栏单色图标（`drawable/ic_reminder.xml`，由灰光新月单色层缩放派生）为本项目自绘的 VectorDrawable，随代码以 MIT 许可发布。README 中的 `docs/assets/Tsuki.png` 由同一图标渲染而成。
