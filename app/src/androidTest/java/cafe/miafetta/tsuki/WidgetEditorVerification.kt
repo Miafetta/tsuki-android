@@ -6,9 +6,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import cafe.miafetta.tsuki.widget.StatusWidgetProvider
 import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 
-internal fun widgetEditorVerification(runner: WidgetRenderInstrumentation) {
+internal fun widgetEditorVerification(runner: WidgetRenderInstrumentation): String {
     val id = StatusWidgetProvider.owned(runner.targetContext).firstOrNull()
-        ?: error("Requires an existing widget; this test never creates or changes one")
+        ?: return "SKIP: Requires an existing widget (configured or unconfigured)"
+    val before = readConfig(runner, id)
     val editorMonitor = runner.addMonitor(WidgetConfigActivity::class.java.name, null, false)
     val mainMonitor = runner.addMonitor(MainActivity::class.java.name, null, false)
     var editor: WidgetConfigActivity? = null
@@ -41,6 +42,8 @@ internal fun widgetEditorVerification(runner: WidgetRenderInstrumentation) {
         val deadline = android.os.SystemClock.uptimeMillis() + 5000
         while (!editor.isDestroyed && android.os.SystemClock.uptimeMillis() < deadline) Thread.sleep(50)
         check(editor.isDestroyed && mainMonitor.hits == 0) { "Closing editor created an extra navigation hop" }
+        check(readConfig(runner, id) == before) { "Read-only editor changed the binding" }
+        return "PASS: editor stays open through recreation and closes without a second MainActivity or a binding change"
     } finally {
         runner.runOnMainSync { editor?.takeUnless { it.isDestroyed }?.finish() }
         runner.removeMonitor(editorMonitor)

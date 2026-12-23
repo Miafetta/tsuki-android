@@ -1,101 +1,152 @@
 package cafe.miafetta.tsuki
 
-import cafe.miafetta.tsuki.StorageContract as Storage
-import cafe.miafetta.tsuki.ui.shell
-import cafe.miafetta.tsuki.core.WidgetInstanceConfig
-import cafe.miafetta.tsuki.widget.StatusWidgetProvider
-import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.ViewModelProvider
+import cafe.miafetta.tsuki.StorageContract as Storage
+import cafe.miafetta.tsuki.core.WidgetInstanceConfig
+import cafe.miafetta.tsuki.core.WidgetTheme
+import cafe.miafetta.tsuki.providers.SklandGame
+import cafe.miafetta.tsuki.ui.AppUiVerification
+import cafe.miafetta.tsuki.ui.semanticsNodes
+import cafe.miafetta.tsuki.ui.shell
+import cafe.miafetta.tsuki.ui.state.AppState
+import cafe.miafetta.tsuki.ui.state.UiRole
+import cafe.miafetta.tsuki.ui.tag
+import cafe.miafetta.tsuki.ui.texts
+import cafe.miafetta.tsuki.widget.StatusWidgetProvider
+import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 
-// Opt-in: edits an existing desktop widget's palette, then its role when a second role exists, and saves each change the way
-// a user would. Every change is reverted through the editor and verified; a finally block restores the original config if a
-// step fails midway. Changing the role refetches that role's data, so the widget briefly shows a loading state afterwards.
-internal fun widgetEditorChangeVerification(runner: WidgetRenderInstrumentation, host: MainActivity): String {
-    val id = StatusWidgetProvider.owned(runner.targetContext).firstOrNull { readConfig(runner, it) != null }
-        ?: error("Requires an existing configured widget; this test never creates one")
-    val original = checkNotNull(readConfig(runner, id))
-    val results = mutableListOf<String>()
-    var roleCount = "?"
-    try {
-        val (fromTheme, toTheme) = if (original.theme.name == "DARK") "深色" to "浅色" else "浅色" to "深色"
-        saveChange(runner, host, id, "配色", toTheme)
-        val palette = checkNotNull(readConfig(runner, id))
-        check(palette.theme != original.theme && palette.sameDataBinding(original)) { "Palette save stored $palette" }
-        saveChange(runner, host, id, "配色", fromTheme)
-        check(readConfig(runner, id) == original) { "Palette was not restored: ${readConfig(runner, id)}" }
-        results += "palette ${original.theme}→${palette.theme}→${original.theme}"
+// Opt-in. Each applicable branch must persist its change, then revert it through the editor.
+internal fun widgetEditorChangeVerification(runner: WidgetRenderInstrumentation, host: MainActivity): String =
+    withConfiguredWidget(runner) { original ->
+        val id = original.widgetId
+        val results = mutableListOf<String>()
+        val roles = roleChoice(runner, host, original)
+        val themes = StatusWidgetProvider.themes(original.featureId)
+        if (themes.size > 1) {
+            val other = themes.single { it != original.theme }
+            fun label(theme: WidgetTheme) = if (theme == WidgetTheme.DARK) "深色" else "浅色"
+            saveChange(runner, host, id, "配色", label(other))
+            check(readConfig(runner, id) == original.copy(theme = other)) { "Palette save changed the wrong fields" }
+            saveChange(runner, host, id, "配色", label(original.theme))
+            check(readConfig(runner, id) == original) { "Palette was not restored" }
+            results += "PASS palette changed and restored"
+        } else results += "SKIP palette (Endfield has one palette)"
 
-        val roles = roleChoice(runner, host, id)
-        roleCount = if (roles == null) "1" else "2+"
-        if (roles == null) results += "role change skipped (only one role)"
+        if (roles == null) results += "SKIP role (only one role in this game)"
         else {
             val (current, other) = roles
-            saveChange(runner, host, id, "角色", other)
-            val role = checkNotNull(readConfig(runner, id))
-            check(role.characterId != original.characterId || role.accountId != original.accountId) { "Role save stored $role" }
-            check(role.theme == original.theme) { "Role save changed the palette" }
-            saveChange(runner, host, id, "角色", current)
-            check(readConfig(runner, id) == original) { "Role was not restored: ${readConfig(runner, id)}" }
-            results += "role changed and restored"
+            saveChange(runner, host, id, "角色", other.name)
+            val changed = original.copy(accountId = other.accountId, characterId = other.id)
+            check(changed != original && readConfig(runner, id) == changed) { "Role save did not store the selected binding" }
+            saveChange(runner, host, id, "角色", current.name)
+            check(readConfig(runner, id) == original) { "Role was not restored" }
+            results += "PASS role changed and restored"
         }
-    } finally {
-        if (readConfig(runner, id) != original) restore(runner, original)
+        val status = if (results.any { it.startsWith("PASS") }) "PASS" else "SKIP"
+        "$status: ${results.joinToString("; ")}"
     }
-    check(readConfig(runner, id) == original) { "Original configuration was not restored" }
-    val changes = results.joinToString("; ")
-    return "PASS: started from ${original.theme} with $roleCount role(s); edited saves return RESULT_OK and store the new value; " +
-        "$changes; original config restored"
-}
 
-// Opens the editor, picks `value` from the `row` dropdown and saves; the editor must return RESULT_OK with the widget id.
 private fun saveChange(runner: WidgetRenderInstrumentation, host: MainActivity, id: Int, row: String, value: String) {
     val result = editorResult(runner, host, id) {
         clickLabel(runner, row)
-        clickLabel(runner, value)
+        clickMenuChoice(runner, value)
         clickLabel(runner, ApplyLabel)
     }
-    check(result.resultCode == Activity.RESULT_OK) { "Saving $row=$value returned ${result.resultCode}" }
+    check(result.resultCode == Activity.RESULT_OK) { "Saving $row returned ${result.resultCode}" }
     check(result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) == id) { "Save did not return the widget id" }
 }
 
-// Reads the role menu without saving. The menu is the window that appears after tapping the row; the selected role is the
-// menu item that the row itself also shows. Returns (selected, another) or null when there is only one role.
-private fun roleChoice(runner: WidgetRenderInstrumentation, host: MainActivity, id: Int): Pair<String, String>? {
-    var choice: Pair<String, String>? = null
-    val result = editorResult(runner, host, id) {
-        Thread.sleep(1200)
-        val before = windowTexts(runner)
+// The original binding must still be on offer. Never save a default role in place of an unavailable binding.
+internal fun editorRoles(runner: WidgetRenderInstrumentation, original: WidgetInstanceConfig): Pair<UiRole, List<UiRole>> {
+    var result: Result<Pair<UiRole, List<UiRole>>>? = null
+    runner.runOnMainSync {
+        result = runCatching {
+            val host = checkNotNull(runner.widgetEditorActivity)
+            val state = ViewModelProvider(host)[AppState::class.java]
+            val roles = state.roles.filter { it.provider == original.providerId }
+            val selected = checkNotNull(roles.singleOrNull { it.accountId == original.accountId && it.id == original.characterId }) {
+                "Original role is unavailable"
+            }
+            val nodes = host.semanticsNodes()
+            val row = checkNotNull(nodes.singleOrNull { it.tag == "dropdown:角色" }) { "Missing role row" }
+            check(selected.name in row.texts()) { "Role row did not show the original binding" }
+            val palette = nodes.any { it.tag == "dropdown:配色" }
+            check(palette == (StatusWidgetProvider.themes(original.featureId).size > 1)) { "Unexpected palette availability" }
+            selected to roles
+        }
+    }
+    return checkNotNull(result).getOrThrow()
+}
+
+// A missing or unreadable popup is a failure. Only the editor's own list can establish that a role is the sole option.
+private fun roleChoice(runner: WidgetRenderInstrumentation, host: MainActivity, original: WidgetInstanceConfig): Pair<UiRole, UiRole>? {
+    var choice: Pair<UiRole, UiRole>? = null
+    val result = editorResult(runner, host, original.widgetId) {
+        val (selected, roles) = editorRoles(runner, original)
         clickLabel(runner, "角色")
-        Thread.sleep(600)
-        val menu = windowTexts(runner).filterKeys { it !in before.keys }.values.flatten().distinct()
-        val shown = before.values.flatten().toSet()
-        val selected = menu.firstOrNull { it in shown }
-        val other = menu.firstOrNull { it != selected }
-        if (selected != null && other != null) choice = selected to other
+        Thread.sleep(700)
+        runner.uiAutomation.clearCache()
+        val menu = checkNotNull(AppUiVerification(runner).menuNode()) { "Role menu did not open" }
+        val names = mutableListOf<String>()
+        fun visit(node: AccessibilityNodeInfo?) {
+            if (node == null || !node.isVisibleToUser) return
+            node.text?.toString()?.let(names::add)
+            for (index in 0 until node.childCount) visit(node.getChild(index))
+        }
+        visit(menu)
+        check(selected.name in names) { "Selected role missing from menu" }
+        if (roles.size > 1) {
+            val unique = roles.groupingBy { it.name }.eachCount().filterValues { it == 1 }.keys
+            check(selected.name in unique) { "Selected role name is ambiguous" }
+            val other = roles.firstOrNull { it != selected && it.name in unique && it.name in names }
+            choice = selected to checkNotNull(other) { "No unambiguous alternative visible in the role menu" }
+        }
         runner.uiAutomation.shell("input keyevent BACK")
         Thread.sleep(600)
         clickLabel(runner, "关闭")
     }
     check(result.resultCode == Activity.RESULT_CANCELED) { "Reading the role menu returned ${result.resultCode}" }
+    check(readConfig(runner, original.widgetId) == original) { "Inspecting the role menu changed the binding" }
     return choice
 }
 
-private fun windowTexts(runner: WidgetRenderInstrumentation): Map<Int, List<String>> {
-    runner.uiAutomation.clearCache()
-    fun visit(node: AccessibilityNodeInfo?, into: MutableList<String>) {
-        if (node == null || !node.isVisibleToUser) return
-        node.text?.toString()?.takeIf { it.isNotBlank() }?.let(into::add)
-        for (index in 0 until node.childCount) visit(node.getChild(index), into)
+// Both write scenarios use this guard. Wait for any save already inside the provider, then verify even after an exception.
+internal fun withConfiguredWidget(runner: WidgetRenderInstrumentation, test: (WidgetInstanceConfig) -> String): String {
+    val ids = StatusWidgetProvider.owned(runner.targetContext)
+    if (ids.isEmpty()) return "SKIP: Requires an existing configured widget (none placed)"
+    var configured = false
+    val original = ids.asSequence().mapNotNull { readConfig(runner, it) }.firstOrNull {
+        configured = true
+        it.providerId in SklandGame.providerIds
+    } ?: return if (configured) "SKIP: Only diagnostic bindings are present; the regular editor cannot select them"
+        else "SKIP: Requires an existing configured widget (all unconfigured)"
+    check(StatusWidgetProvider.feature(runner.targetContext, original.widgetId) == original.featureId) {
+        "Stored binding is incompatible with the placed widget"
     }
-    return runner.uiAutomation.windows.associate { window -> window.id to mutableListOf<String>().also { visit(window.root, it) } }
+    val result = runCatching { test(original) }
+    val recovery = runCatching {
+        synchronized(runner.fixtures) {
+            val current = runCatching { readConfig(runner, original.widgetId) }
+            if (current.getOrNull() != original) {
+                restore(runner, original)
+                current.getOrThrow()
+                check(result.isFailure) { "The editor left a changed binding; fallback restoration was necessary" }
+            }
+        }
+    }
+    recovery.exceptionOrNull()?.let { failure ->
+        result.exceptionOrNull()?.let(failure::addSuppressed)
+        throw failure
+    }
+    return result.getOrThrow()
 }
 
-// Safety net: writes the original binding back through the same IPC the editor uses.
 private fun restore(runner: WidgetRenderInstrumentation, config: WidgetInstanceConfig) {
-    runner.targetContext.storageCall(Storage.CONFIGURE, Bundle().apply {
+    val result = runner.targetContext.storageCall(Storage.CONFIGURE, Bundle().apply {
         putInt(Storage.WIDGET_ID, config.widgetId)
         putString(Storage.ACCOUNT_ID, config.accountId)
         putString(Storage.CHARACTER_ID, config.characterId)
@@ -104,4 +155,6 @@ private fun restore(runner: WidgetRenderInstrumentation, config: WidgetInstanceC
         putString(Storage.THEME, config.theme.name)
         putBoolean(Storage.SIMULATE_FAILURE, config.simulateFailure)
     })
+    val restored = readConfig(runner, config.widgetId) == config
+    check(!result.getBoolean(Storage.ERROR) && restored) { "Widget restoration failed; verify the binding on the test launcher" }
 }

@@ -87,10 +87,7 @@ class AppUiVerification(internal val runner: Instrumentation) {
 
     // Scenarios that drive the production app or install their own content; null means the page fixture is needed.
     private fun standaloneScenario(redesignV4: String?, host: MainActivity, folder: File): String? = when (redesignV4) {
-        "widget-editor" -> {
-            cafe.miafetta.tsuki.widgetEditorVerification(hostRunner)
-            "PASS: editor stays open through recreation and closes without a second MainActivity"
-        }
+        "widget-editor" -> cafe.miafetta.tsuki.widgetEditorVerification(hostRunner)
         "widget-editor-save" -> cafe.miafetta.tsuki.widgetEditorSaveVerification(hostRunner, host)
         "widget-editor-change" -> cafe.miafetta.tsuki.widgetEditorChangeVerification(hostRunner, host)
         "widget-navigation" -> {

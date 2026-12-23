@@ -8,7 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import cafe.miafetta.tsuki.core.FileWidgetRepository
-import cafe.miafetta.tsuki.widget.StatusWidgetProvider
+import cafe.miafetta.tsuki.ui.AppUiVerification
 import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -16,28 +16,34 @@ import java.util.concurrent.TimeUnit
 
 // Launches the editor for a result like a launcher does; saving keeps the instance's existing role and theme.
 internal fun widgetEditorSaveVerification(runner: WidgetRenderInstrumentation, host: MainActivity): String {
-    val context = runner.targetContext
-    val id = StatusWidgetProvider.owned(context).firstOrNull { readConfig(runner, it) != null }
-        ?: error("Requires an existing configured widget; this test never creates one")
-    val before = checkNotNull(readConfig(runner, id))
-    val saved = editorResult(runner, host, id) { clickLabel(runner, ApplyLabel) }
-    check(saved.resultCode == Activity.RESULT_OK) { "Save returned ${saved.resultCode}" }
-    check(saved.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) == id) { "Save did not return the widget id" }
-    check(readConfig(runner, id) == before) { "Saving an unchanged editor changed the stored configuration" }
-    val closed = editorResult(runner, host, id) { clickLabel(runner, "关闭") }
-    check(closed.resultCode == Activity.RESULT_CANCELED) { "Close returned ${closed.resultCode}" }
-    val back = editorResult(runner, host, id) { shell(runner, "input keyevent BACK") }
-    check(back.resultCode == Activity.RESULT_CANCELED) { "Back returned ${back.resultCode}" }
-    check(readConfig(runner, id) == before) { "Cancelling changed the stored configuration" }
-    return "PASS: unchanged save returns RESULT_OK with the widget id and keeps the stored config; close and Back return RESULT_CANCELED"
+    return withConfiguredWidget(runner) { before ->
+        val id = before.widgetId
+        val saved = editorResult(runner, host, id) {
+            editorRoles(runner, before)
+            clickLabel(runner, ApplyLabel)
+        }
+        check(saved.resultCode == Activity.RESULT_OK) { "Save returned ${saved.resultCode}" }
+        check(saved.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) == id) { "Save did not return the widget id" }
+        check(readConfig(runner, id) == before) { "Saving an unchanged editor changed the stored configuration" }
+        val closed = editorResult(runner, host, id) { clickLabel(runner, "关闭") }
+        check(closed.resultCode == Activity.RESULT_CANCELED) { "Close returned ${closed.resultCode}" }
+        check(readConfig(runner, id) == before) { "Closing changed the stored configuration" }
+        val back = editorResult(runner, host, id) { shell(runner, "input keyevent BACK") }
+        check(back.resultCode == Activity.RESULT_CANCELED) { "Back returned ${back.resultCode}" }
+        check(readConfig(runner, id) == before) { "Cancelling changed the stored configuration" }
+        "PASS: unchanged save returns RESULT_OK with the widget id and keeps the config; close and Back return RESULT_CANCELED"
+    }
 }
 
 // readConfig, editorResult, clickLabel and ApplyLabel are shared with WidgetEditorChangeVerification.
 // The edit sheet's main button, which saves the instance's configuration.
 internal const val ApplyLabel = "应用"
 
-internal fun readConfig(runner: WidgetRenderInstrumentation, id: Int) =
+internal fun readConfig(runner: WidgetRenderInstrumentation, id: Int) = try {
     FileWidgetRepository(File(runner.targetContext.noBackupFilesDir, "widgets")).read(id)?.config
+} catch (failure: Exception) {
+    error("Cannot read widget configuration (${failure.javaClass.simpleName})")
+}
 
 internal fun editorResult(runner: WidgetRenderInstrumentation, host: MainActivity, id: Int, action: () -> Unit): ActivityResult {
     val done = CountDownLatch(1)
@@ -64,7 +70,10 @@ internal fun editorResult(runner: WidgetRenderInstrumentation, host: MainActivit
         check(editor.isDestroyed && mainMonitor.hits == 0) { "Editor left an extra navigation hop" }
         return checkNotNull(result)
     } finally {
-        runner.runOnMainSync { launcher?.unregister() }
+        runner.runOnMainSync {
+            runner.widgetEditorActivity?.takeUnless { it.isDestroyed }?.finish()
+            launcher?.unregister()
+        }
         runner.removeMonitor(editorMonitor)
         runner.removeMonitor(mainMonitor)
     }
@@ -95,6 +104,15 @@ internal fun clickLabel(runner: WidgetRenderInstrumentation, label: String) {
     // Let the sheet finish opening so the click reaches a settled action.
     Thread.sleep(1200)
     check(awaitLabel(runner, label).performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Cannot click $label" }
+}
+
+// Restrict a selection to the popup and keep role names out of diagnostics.
+internal fun clickMenuChoice(runner: WidgetRenderInstrumentation, label: String) {
+    Thread.sleep(700)
+    runner.uiAutomation.clearCache()
+    val menu = checkNotNull(AppUiVerification(runner).menuNode()) { "Editor menu did not open" }
+    val item = checkNotNull(findLabel(menu, label)) { "Editor menu option is missing or disabled" }
+    check(item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Editor menu option could not be selected" }
 }
 
 private fun shell(runner: WidgetRenderInstrumentation, command: String) {
