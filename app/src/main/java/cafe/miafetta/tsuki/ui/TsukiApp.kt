@@ -79,11 +79,14 @@ internal fun TsukiApp(activity: Activity, initialPage: Int, resumeTick: Int,
                 } }
                 entry<AppRoute.WebLogin> { TsukiNavEntry {
                     // The Cred is filled into the editor for the user to review; nothing is submitted automatically.
+                    val current = { nav.backStack.lastOrNull() == AppRoute.WebLogin }
                     WebLoginPage(activity, onCred = { cred ->
-                        draft.cred = cred
-                        state.messages.send("已填入网页登录获取的 Cred")
-                        if (nav.backStack.lastOrNull() == AppRoute.WebLogin) nav.pop()
-                    }, onBack = { if (nav.backStack.lastOrNull() == AppRoute.WebLogin) nav.pop() })
+                        if (current()) {
+                            draft.cred = cred
+                            state.messages.send("已填入网页登录获取的 Cred")
+                            nav.pop()
+                        }
+                    }, onBack = { if (current()) nav.pop() }, isTop = current)
                 } }
             }
         }
