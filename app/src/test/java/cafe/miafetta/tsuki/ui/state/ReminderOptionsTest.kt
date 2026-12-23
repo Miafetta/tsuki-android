@@ -23,6 +23,29 @@ class ReminderOptionsTest {
     private fun capability(metricId: String) = ReminderCapabilities[metricId]!!
     private val subject = ReminderSubject(SklandArknightsAdapter.ID, "account-a", "000000001")
 
+    @Test fun pendingEditsMustFitTheLatestLimitBeforeSaving() {
+        val percent = ReminderRule(subject, "arknights.sanity", PERCENT, 80)
+        val value = percent.copy(mode = VALUE, threshold = 130)
+        assertTrue(ReminderOptions.canSave(percent, 135))
+        assertFalse(ReminderOptions.canSave(percent, null))
+        assertFalse(ReminderOptions.canSave(percent, 0))
+        assertFalse(ReminderOptions.canSave(value, 129))
+        assertTrue(ReminderOptions.canSave(value, 130))
+        assertTrue(ReminderOptions.canSave(value, null))
+        assertFalse(ReminderOptions.canSave(ReminderRule(subject, "arknights.sanity", FULL), null))
+        assertTrue(ReminderOptions.canSave(ReminderRule(subject, "arknights.recruit", FULL), null))
+    }
+
+    @Test fun aSingleValueRowDisablesAnObsoleteValueButItsMenuStillAllowsReselection() {
+        val sanity = capability("arknights.sanity")
+        assertFalse(ReminderOptions.adjustable(sanity, VALUE, 1, 4))
+        assertTrue(ReminderOptions.adjustable(sanity, VALUE, 1, 1))
+        assertTrue(ReminderOptions.adjustable(sanity, VALUE, 2, 4))
+        assertTrue(ReminderOptions.adjustable(sanity, VALUE, null, 4))
+        assertTrue(null in ReminderOptions.choices(sanity, 1, VALUE))
+        assertEquals(1, ReminderOptions.chosen(subject, sanity, VALUE, 4, 1)?.threshold)
+    }
+
     @Test fun rowsInPageOrder() {
         val arknights = ReminderOptions.rows(SklandGame.ARKNIGHTS)
         assertEquals(listOf("arknights.sanity", "arknights.drones", "arknights.dormitory_rest", "arknights.trading",

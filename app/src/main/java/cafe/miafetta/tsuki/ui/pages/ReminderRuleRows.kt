@@ -65,7 +65,7 @@ internal fun ReminderRuleRows(settings: ReminderSettings, role: UiRole, capabili
 @Composable
 private fun ThresholdRow(settings: ReminderSettings, role: UiRole, capability: ReminderCapability, shown: ShownThreshold,
     active: Boolean) {
-    val enabled = ReminderOptions.adjustable(capability, shown.mode, shown.limit)
+    val enabled = ReminderOptions.adjustable(capability, shown.mode, shown.limit, shown.value)
     val text = ReminderOptions.thresholdText(shown.mode, shown.value)
     val modifier = Modifier.testTag("reminder-threshold")
     val slider = ThresholdSlider.of(capability, shown.mode, shown.limit)

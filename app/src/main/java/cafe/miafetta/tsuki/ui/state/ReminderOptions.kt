@@ -7,6 +7,7 @@ import cafe.miafetta.tsuki.core.reminder.ReminderCapability
 import cafe.miafetta.tsuki.core.reminder.ReminderMode
 import cafe.miafetta.tsuki.core.reminder.ReminderRule
 import cafe.miafetta.tsuki.core.reminder.ReminderSubject
+import cafe.miafetta.tsuki.core.reminder.RuleCheck
 import cafe.miafetta.tsuki.providers.SklandGame
 import cafe.miafetta.tsuki.providers.isArknightsSource
 
@@ -61,10 +62,16 @@ internal object ReminderOptions {
 
     fun choiceLabel(mode: ReminderMode?) = mode?.let(::conditionLabel) ?: OFF
 
-    // Whether the threshold of [mode] can be changed. A stored condition the current limit no longer allows (listed by
-    // conditions) can only be kept as it is: the widget process refuses to save it against the current limit
-    // (ReminderCapabilities.checkAgainst), so its threshold row is shown disabled.
-    fun adjustable(capability: ReminderCapability, mode: ReminderMode, limit: Int?) = mode in capability.modesFor(limit)
+    // A slider or stepper can correct an obsolete value. A single-value row cannot, so leave its old value disabled.
+    fun adjustable(capability: ReminderCapability, mode: ReminderMode, limit: Int?, value: Int? = null) =
+        mode in capability.modesFor(limit) && !(mode == ReminderMode.VALUE && limit == 1 && value != null && value != 1)
+
+    // Only the settings page knows the current limit. A single-mode switch (including recruitment) can always be set.
+    fun canSave(rule: ReminderRule, limit: Int?): Boolean {
+        val capability = ReminderCapabilities[rule.metricId] ?: return false
+        return if (isSwitch(capability)) rule.mode in capability.modes
+        else ReminderCapabilities.checkAgainst(rule, limit) == RuleCheck.VALID
+    }
 
     // The rule a choice leaves: none for "关闭" (null), so the stored rule is deleted; else the rule with [mode] (a
     // condition from the menu, or the single mode of a switch) and the threshold [previous] that condition had before in

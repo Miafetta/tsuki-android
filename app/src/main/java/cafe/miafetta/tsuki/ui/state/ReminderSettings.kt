@@ -122,7 +122,8 @@ internal class ReminderSettings(private val context: Context, private val calls:
         val threshold = drafts[key] ?: return
         discard(key)
         val stored = reminders.rule(role.reminderSubject(), capability.metricId)?.takeIf { it.enabled } ?: return
-        if (stored.threshold == null || stored.threshold == threshold) return
+        val range = capability.thresholdRange(stored.mode, limit(role, capability.metricId)) ?: return
+        if (stored.threshold == threshold || threshold !in range) return
         save(role, stored.copy(threshold = threshold))
     }
 
@@ -137,11 +138,25 @@ internal class ReminderSettings(private val context: Context, private val calls:
             val metrics = ReminderOptions.metrics(option.game)
             val read = withContext(Dispatchers.Default) { ReminderOptions.limits(option.role.reminderSubject(), snapshot, metrics) }
             limits = limits + (option.key to read)
+            // Replacing a slider with a fixed value can remove it without a release callback.
+            for (metric in metrics) {
+                val key = key(option.role, metric.metricId)
+                val draft = drafts[key] ?: continue
+                val mode = reminders.rule(option.role.reminderSubject(), metric.metricId)?.takeIf { it.enabled }?.mode
+                val limit = read[metric.metricId]
+                if (mode == null || mode !in metric.modesFor(limit) || metric.thresholdRange(mode, limit)?.contains(draft) != true ||
+                    key !in waits && ThresholdSlider.of(metric, mode, limit) == null) discard(key)
+            }
         }
     }
 
     private fun save(role: UiRole, rule: ReminderRule) {
-        submit(key(role, rule.metricId), reminders.with(rule), SAVE_FAILED) { calls.save(rule) }
+        fun valid() = ReminderOptions.canSave(rule, limit(role, rule.metricId))
+        if (!valid()) return
+        submit(key(role, rule.metricId), reminders.with(rule), SAVE_FAILED) {
+            // Limits can change while another edit holds the call lock.
+            if (valid()) calls.save(rule) else null
+        }
     }
 
     private fun delete(role: UiRole, subject: ReminderSubject, metricId: String) {
