@@ -133,9 +133,54 @@ class SklandRoleAdapterTest : SklandFixtureTest() {
             newer += fetch()
             throw DataSourceFailure(RefreshFailure.NETWORK)
         }
-        reason(RefreshFailure.NETWORK) { fetch() }
+        overview()
+        assertTrue(failures.isEmpty())
         assertSame(newer.single(), fetch())
         assertEquals(2, requests)
+    }
+
+    @Test fun lateSuccessCannotPublishOverTheNewerSnapshot() = eachGame {
+        reply = {
+            time += 21_000
+            reply = sample
+            fetch()
+            time += 1_000
+            sample()
+        }
+        val result = fetch()
+        assertSame(snapshots.single(), result)
+        assertSame(result, fetch())
+        assertEquals(2, requests)
+    }
+
+    @Test fun lateRateLimitCannotReplaceTheNewerSuccess() = eachGame {
+        reply = {
+            time += 21_000
+            reply = sample
+            fetch()
+            SklandResponse(429, "", "300")
+        }
+        overview()
+        assertTrue(failures.isEmpty())
+        assertEquals(0L, accounts.list().single().retryAt)
+        assertSame(snapshots.single(), fetch())
+    }
+
+    @Test fun forgottenRequestCannotWriteBackoffToAReplacementAccount() = eachGame {
+        reply = {
+            adapter.forget(ACCOUNT)
+            SklandResponse(429, "", "300")
+        }
+        overview()
+        assertTrue(failures.isEmpty())
+        assertEquals(0L, accounts.list().single().retryAt)
+    }
+
+    @Test fun overviewStillRecordsCurrentAndReusedFailures() = eachGame {
+        reply = { SklandResponse(500, "") }
+        repeat(2) { overview() }
+        assertEquals(listOf(RefreshFailure.SERVER, RefreshFailure.SERVER), failures)
+        assertEquals(1, requests)
     }
 
     // A stopped refresh job interrupts its thread, and SklandHttpsTransport reports that as NETWORK with the flag set.
@@ -223,9 +268,12 @@ class SklandRoleAdapterTest : SklandFixtureTest() {
                 }
             }
         }) { time }
+        val snapshots = mutableListOf<WidgetSnapshot>()
+        val failures = mutableListOf<RefreshFailure>()
+        private val publish: (String, String, WidgetSnapshot) -> Unit = { _, _, snapshot -> snapshots += snapshot }
         val adapter: SklandRoleAdapter = when (game) {
-            SklandGame.ARKNIGHTS -> SklandArknightsAdapter(accounts, client) { time }
-            SklandGame.ENDFIELD -> SklandEndfieldAdapter(accounts, client) { time }
+            SklandGame.ARKNIGHTS -> SklandArknightsAdapter(accounts, client, publish) { time }
+            SklandGame.ENDFIELD -> SklandEndfieldAdapter(accounts, client, publish) { time }
         }
         private val role = when (game) {
             SklandGame.ARKNIGHTS -> SklandRole("000000001", "测试博士")
@@ -242,6 +290,7 @@ class SklandRoleAdapterTest : SklandFixtureTest() {
         }
 
         fun fetch() = adapter.fetchRole(ACCOUNT, role.uid)
+        fun overview() = adapter.refreshOverview(ACCOUNT, role.uid) { failures += it.reason }
         fun refresh() = coordinator.refresh(10, time)
         fun cancel() = coordinator.cancel(10)
     }

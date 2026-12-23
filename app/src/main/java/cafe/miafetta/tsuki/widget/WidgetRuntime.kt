@@ -7,7 +7,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.Settings
-import cafe.miafetta.tsuki.core.DataSourceFailure
 import cafe.miafetta.tsuki.core.FileWidgetRepository
 import cafe.miafetta.tsuki.core.RefreshFailure
 import cafe.miafetta.tsuki.core.RefreshState
@@ -70,7 +69,7 @@ internal class WidgetRuntime private constructor(internal val application: Appli
     private val renderer = StatusWidgetRenderer(avatars)
     internal val scheduler: JobScheduler = application.getSystemService(JobScheduler::class.java)
     // Bumped by every account change so that requests started earlier cannot write stale results.
-    internal var accountGeneration = 0L
+    @Volatile internal var accountGeneration = 0L
 
     private fun bootCount() = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private fun owned() = StatusWidgetProvider.owned(application)
@@ -235,19 +234,16 @@ internal class WidgetRuntime private constructor(internal val application: Appli
     }
 
     fun refreshRole(providerId: String, accountId: String, characterId: String) {
-        val fetch = requireNotNull(roleFetchers[providerId]) { "Unsupported data source" }
-        val generation = synchronized(this) {
-            dashboard(providerId, accountId, characterId)
-            accountGeneration
+        val adapter = requireNotNull(sklandGames.singleOrNull { it.id == providerId }) { "Unsupported data source" }
+        val (generation, previous) = synchronized(this) {
+            accountGeneration to dashboard(providerId, accountId, characterId)
         }
-        try { fetch(accountId, characterId) }
-        catch (failure: DataSourceFailure) {
-            synchronized(this) {
-                if (generation == accountGeneration) {
-                    val previous = dashboard(providerId, accountId, characterId)
-                    roleData.write(providerId, accountId, characterId,
-                        previous.copy(failure = failure.reason, retryAt = failure.retryAt))
-                }
+        adapter.refreshOverview(accountId, characterId) { failure ->
+            if (generation == accountGeneration) {
+                val saved = roleData.read(providerId, accountId, characterId)
+                val latest = listOfNotNull(saved.snapshot, previous.snapshot).maxByOrNull { it.fetchedAt }
+                roleData.write(providerId, accountId, characterId,
+                    RoleData(latest, failure.reason, failure.retryAt))
             }
         }
         synchronized(this) {

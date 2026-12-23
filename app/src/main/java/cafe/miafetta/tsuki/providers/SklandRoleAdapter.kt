@@ -25,7 +25,7 @@ internal abstract class SklandRoleAdapter(private val game: SklandGame, private 
     // One network request for the role; runs outside every lock.
     protected abstract fun request(cred: String, characterId: String): WidgetSnapshot
 
-    fun forget(accountId: String? = null) = synchronized(attempts) {
+    fun forget(accountId: String? = null) = synchronized(accounts) {
         if (accountId == null) attempts.clear()
         else attempts.keys.removeAll { it.startsWith("$accountId/") }
     }
@@ -33,47 +33,67 @@ internal abstract class SklandRoleAdapter(private val game: SklandGame, private 
     override fun fetch(config: WidgetInstanceConfig, now: Long): WidgetSnapshot =
         fetchRole(config.accountId, config.characterId)
 
-    fun fetchRole(accountId: String, characterId: String): WidgetSnapshot {
-        val account = accounts.list().singleOrNull { it.id == accountId }
-            ?: throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
-        if (account.roles.none { it.matches(characterId) }) throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
-        val current = clock()
-        if (account.retryAt > current) throw DataSourceFailure(RefreshFailure.RATE_LIMIT, account.retryAt)
-        val key = "${account.id}/$characterId"
-        val attempt = Attempt(current)
-        synchronized(attempts) {
-            attempts[key]?.takeIf { current < it.startedAt + WINDOW_MILLIS }?.let { return it.outcome() }
+    fun fetchRole(accountId: String, characterId: String): WidgetSnapshot =
+        requireNotNull(fetchRole(accountId, characterId, null))
+
+    // Like onSnapshot, this callback runs under the account lock. Only touch role storage, never the runtime lock.
+    fun refreshOverview(accountId: String, characterId: String, onFailure: (DataSourceFailure) -> Unit) {
+        fetchRole(accountId, characterId, onFailure)
+    }
+
+    private fun fetchRole(accountId: String, characterId: String, onFailure: ((DataSourceFailure) -> Unit)?): WidgetSnapshot? {
+        val key = "$accountId/$characterId"
+        fun boundAccount() = accounts.list().singleOrNull {
+            it.id == accountId && it.roles.any { role -> role.matches(characterId) }
+        }
+        fun failed(failure: DataSourceFailure): WidgetSnapshot? {
+            if (onFailure == null) throw failure
+            onFailure(failure)
+            return null
+        }
+        val account: SklandAccount
+        val attempt: Attempt
+        synchronized(accounts) {
+            account = boundAccount() ?: throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
+            val current = clock()
+            if (account.retryAt > current) return failed(DataSourceFailure(RefreshFailure.RATE_LIMIT, account.retryAt))
+            attempts[key]?.takeIf { current < it.startedAt + WINDOW_MILLIS }?.let {
+                try { return it.outcome() }
+                catch (failure: DataSourceFailure) { return failed(failure) }
+            }
+            attempt = Attempt(current)
             attempts[key] = attempt
         }
-        try {
-            val snapshot = request(account.cred, characterId)
-            synchronized(accounts) {
-                val stillBound = accounts.list().any {
-                    it.id == account.id && it.cred == account.cred && it.roles.any { role -> role.matches(characterId) }
-                }
-                if (!stillBound) throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
-                synchronized(attempts) { attempt.snapshot = snapshot }
-                onSnapshot(account.id, characterId, snapshot)
-            }
-            return snapshot
-        } catch (failure: DataSourceFailure) {
-            if (failure.reason != RefreshFailure.NETWORK || !cancelled()) synchronized(attempts) {
-                attempt.failure = failure.reason
-                attempt.retryAt = failure.retryAt
-            }
-            if (failure.reason == RefreshFailure.RATE_LIMIT) {
-                // Do not resurrect credentials if logout ran while the request was in flight.
-                synchronized(accounts) {
-                    accounts.list().singleOrNull { it.id == account.id && it.cred == account.cred }?.let { existing ->
-                        accounts.save(SklandAccount(existing.id, existing.name, existing.cred, existing.roles, failure.retryAt))
-                    }
-                }
-            }
-            throw failure
+        val snapshot = try {
+            request(account.cred, characterId)
         } catch (failure: Exception) {
-            // WidgetUpdateCoordinator records any other exception as a network failure; a repeat must match it.
-            if (!cancelled()) synchronized(attempts) { attempt.failure = RefreshFailure.NETWORK }
-            throw failure
+            synchronized(accounts) {
+                if (attempts[key] !== attempt) {
+                    if (onFailure != null) return null
+                    return attempts[key]?.outcome() ?: throw failure
+                }
+                val reason = (failure as? DataSourceFailure)?.reason ?: RefreshFailure.NETWORK
+                if (reason != RefreshFailure.NETWORK || !cancelled()) {
+                    attempt.failure = reason
+                    if (failure is DataSourceFailure) attempt.retryAt = failure.retryAt
+                }
+                if (failure !is DataSourceFailure) throw failure
+                val existing = boundAccount()?.takeIf { it.cred == account.cred } ?: throw failure
+                if (reason == RefreshFailure.RATE_LIMIT && failure.retryAt > existing.retryAt) {
+                    accounts.save(SklandAccount(existing.id, existing.name, existing.cred, existing.roles, failure.retryAt))
+                }
+                return failed(failure)
+            }
+        }
+        synchronized(accounts) {
+            if (boundAccount()?.cred != account.cred) throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
+            if (attempts[key] !== attempt) {
+                if (onFailure != null) return null
+                return attempts[key]?.outcome() ?: throw DataSourceFailure(RefreshFailure.AUTH_EXPIRED)
+            }
+            attempt.snapshot = snapshot
+            onSnapshot(account.id, characterId, snapshot)
+            return snapshot
         }
     }
 
@@ -84,7 +104,7 @@ internal abstract class SklandRoleAdapter(private val game: SklandGame, private 
 
     private fun SklandRole.matches(characterId: String) = game == this@SklandRoleAdapter.game && uid == characterId
 
-    // One request for a role: when it started and, once it has ended, its result. The results are guarded by [attempts].
+    // One request for a role: when it started and, once it has ended, its result. The results are guarded by [accounts].
     private class Attempt(val startedAt: Long) {
         var snapshot: WidgetSnapshot? = null
         var failure: RefreshFailure? = null
