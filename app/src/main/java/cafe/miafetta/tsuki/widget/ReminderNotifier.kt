@@ -8,6 +8,7 @@ import android.content.Context
 import cafe.miafetta.tsuki.R
 import cafe.miafetta.tsuki.ReminderLaunch
 import cafe.miafetta.tsuki.core.ReminderDelivery
+import cafe.miafetta.tsuki.core.reminder.ReminderSubject
 import cafe.miafetta.tsuki.providers.SklandGame
 
 // Reminder notifications of the :widgetProvider process. A notice the system would not show (notifications off, or its
@@ -15,6 +16,8 @@ import cafe.miafetta.tsuki.providers.SklandGame
 // notifications are back.
 internal class ReminderNotifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    // A notify just queued by this process may not appear in activeNotifications yet.
+    private val posted = mutableSetOf<String>()
 
     fun delivery() = ReminderDelivery(manager.areNotificationsEnabled(),
         SklandGame.entries.filter(::blocked).map { it.providerId }.toSet())
@@ -30,7 +33,28 @@ internal class ReminderNotifier(private val context: Context) {
     fun post(posts: List<ReminderPost>) {
         if (posts.isEmpty() || !manager.areNotificationsEnabled()) return
         createChannels()
-        posts.filterNot { blocked(it.game) }.forEach { manager.notify(it.tag, NOTIFICATION_ID, notification(it)) }
+        posts.filterNot { blocked(it.game) }.forEach {
+            manager.notify(it.tag, NOTIFICATION_ID, notification(it))
+            posted += it.tag
+        }
+    }
+
+    fun cancelRemoved(accountId: String?, retained: Set<ReminderSubject> = emptySet()) {
+        val active = try {
+            manager.activeNotifications.filter { it.id == NOTIFICATION_ID }.mapNotNull { it.tag }
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        (posted + active).filter { ReminderNotifications.removed(it, accountId, retained) }.forEach(::cancel)
+    }
+
+    fun cancel(tag: String) {
+        posted -= tag
+        try {
+            manager.cancel(tag, NOTIFICATION_ID)
+        } catch (_: SecurityException) {
+            // A system refusal must not prevent local account and reminder deletion.
+        }
     }
 
     // A channel not created yet is not off: it is created before the first notice.

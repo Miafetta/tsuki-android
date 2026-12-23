@@ -37,6 +37,19 @@ class ReminderNotificationsTest {
         assertEquals(tags.first(), ReminderNotifications.tag(arknights.copy(), "arknights.sanity"))
     }
 
+    @Test fun accountCleanupMatchesExistingTagsEvenWithoutSavedRules() {
+        val first = ReminderNotifications.tag(arknights, "arknights.sanity")
+        val second = ReminderNotifications.tag(endfield, "endfield.sanity")
+        val similar = ReminderNotifications.tag(arknights.copy(accountId = "account-aa"), "arknights.sanity")
+        val tags = listOf(first, second, similar, "other/account-a/000000001#arknights.sanity", first + "#extra", null)
+        fun removed(accountId: String?, retained: Set<ReminderSubject> = emptySet()) =
+            tags.filter { ReminderNotifications.removed(it, accountId, retained) }
+        assertEquals(listOf(first, second), removed("account-a"))
+        assertEquals(listOf(first), removed("account-a", setOf(endfield)))
+        assertEquals(listOf(first, second, similar), removed(null))
+        assertTrue(removed("a").isEmpty())
+    }
+
     @Test fun aPostCarriesTheNoticeAndItsRole() {
         val notice = ReminderNotice(endfield, "endfield.sanity", ReminderMode.VALUE, 200, "理智已达到 200", estimated = false)
         val post = ReminderNotifications.post(notice, endmin)

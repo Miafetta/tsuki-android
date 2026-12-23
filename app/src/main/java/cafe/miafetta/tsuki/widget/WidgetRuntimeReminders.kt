@@ -16,17 +16,23 @@ internal fun WidgetRuntime.reminderData(): ReminderData = synchronized(this) { r
 
 internal fun WidgetRuntime.saveReminder(rule: ReminderRule): ReminderData = synchronized(this) {
     require(ReminderAccess.accepts(rule, accounts.list())) { "Reminder rule not accepted" }
-    reminders.save(rule)
+    reminders.save(rule).also {
+        if (!rule.enabled) reminderServices.notifier.cancel(ReminderNotifications.tag(rule.subject, rule.metricId))
+    }
 }.also { rescheduleReminders() }
 
 internal fun WidgetRuntime.deleteReminder(subject: ReminderSubject, metricId: String): ReminderData =
-    synchronized(this) { reminders.delete(subject, metricId) }.also { rescheduleReminders() }
+    synchronized(this) {
+        reminders.delete(subject, metricId).also { reminderServices.notifier.cancel(ReminderNotifications.tag(subject, metricId)) }
+    }.also { rescheduleReminders() }
 
 // The channels exist from the moment reminders are on, so that the settings page can show and open them. Switching on
 // again while on changes no rule but still reschedules, for example after the notification permission was granted.
 internal fun WidgetRuntime.setRemindersEnabled(enabled: Boolean): ReminderData {
     if (enabled) reminderServices.notifier.createChannels()
-    return synchronized(this) { reminders.setEnabled(enabled) }.also { rescheduleReminders() }
+    return synchronized(this) {
+        reminders.setEnabled(enabled).also { if (!enabled) reminderServices.notifier.cancelRemoved(null) }
+    }.also { rescheduleReminders() }
 }
 
 // The cleanup below runs inside the lock of the account change (WidgetRuntimeAccounts.kt), after that change has been
@@ -35,16 +41,23 @@ internal fun WidgetRuntime.setRemindersEnabled(enabled: Boolean): ReminderData {
 // since its roles are unknown the reminder job is cancelled (rescheduling cannot read it either).
 
 // Signing out: every rule and check time of the account goes.
-internal fun WidgetRuntime.forgetReminders(accountId: String) = cleanReminders { deleteAccount(accountId) }
+internal fun WidgetRuntime.forgetReminders(accountId: String) {
+    reminderServices.notifier.cancelRemoved(accountId)
+    cleanReminders { deleteAccount(accountId) }
+}
 
 // Signing in again or updating the Cred: the account's roles that are gone take their rules and check times with them;
 // the roles still on the account keep theirs, records included.
-internal fun WidgetRuntime.retainReminders(accountId: String, roles: List<SklandRole>) =
-    cleanReminders { retainRoles(accountId, ReminderAccess.subjects(accountId, roles)) }
+internal fun WidgetRuntime.retainReminders(accountId: String, roles: List<SklandRole>) {
+    val retained = ReminderAccess.subjects(accountId, roles)
+    reminderServices.notifier.cancelRemoved(accountId, retained)
+    cleanReminders { retainRoles(accountId, retained) }
+}
 
 // Resetting the accounts: every rule and check time goes; the master switch keeps its value, or is off when the file
 // could not be read (ReminderStore.clear).
 internal fun WidgetRuntime.clearReminders() {
+    reminderServices.notifier.cancelRemoved(null)
     reminders.clear()
     rescheduleReminders()
 }

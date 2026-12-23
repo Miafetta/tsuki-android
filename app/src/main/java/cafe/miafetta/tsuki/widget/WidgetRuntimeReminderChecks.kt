@@ -13,8 +13,8 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONException
 
 // Reminder checking in the :widgetProvider process: calibration on every new snapshot, the reminder job's run, and
-// rescheduling. Judging and writing records hold the runtime lock, like every reminder operation
-// (WidgetRuntimeReminders.kt); posting notices happens after releasing it.
+// rescheduling. Posting holds the same runtime lock as judging and account cleanup, so a deleted role cannot post
+// between cancellation of its notifications and removal of its rules.
 //
 // Lock order: an adapter reports a new snapshot (onSnapshot) inside its request, holding the account repository's lock,
 // while account changes take the runtime lock first and the repository's second. Taking the runtime lock in onSnapshot
@@ -33,13 +33,13 @@ private fun WidgetRuntime.judgeSnapshot(providerId: String, accountId: String, c
     } catch (_: IllegalArgumentException) {
         return
     }
-    val posts = synchronized(this) {
+    synchronized(this) {
         val notices = reminderStep {
+            if (subject !in ReminderAccess.subjects(accounts.list()) || cachedSnapshot(subject) != snapshot) return
             calibrate(subject, snapshot.fetchedAt, { observation(it, snapshot, fresh = true) }, System.currentTimeMillis())
         } ?: return
-        posts(notices)
+        reminderServices.notifier.post(posts(notices))
     }
-    reminderServices.notifier.post(posts)
     rescheduleReminders()
 }
 
@@ -64,8 +64,14 @@ internal fun WidgetRuntime.checkReminders() {
     for (subject in due) {
         if (Thread.currentThread().isInterrupted) break
         val fetch = roleFetchers[subject.providerId] ?: continue
-        val at = System.currentTimeMillis()
-        if (synchronized(this) { reminderStep { requesting(subject, at) } } != true) continue
+        val at = synchronized(this) {
+            reminderStep {
+                val roles = reminderRoles()
+                val delivery = reminderServices.notifier.delivery()
+                val now = System.currentTimeMillis()
+                if (!Thread.currentThread().isInterrupted && requesting(subject, roles, delivery, now)) now else null
+            }
+        } ?: continue
         requests[subject] = at
         try {
             fetch(subject.accountId, subject.characterId)
@@ -83,13 +89,12 @@ internal fun WidgetRuntime.checkReminders() {
 }
 
 private fun WidgetRuntime.finishReminderCheck(requests: Map<ReminderSubject, Long>, fetched: Set<ReminderSubject>) {
-    val posts = synchronized(this) {
+    synchronized(this) {
         val notices = reminderStep {
             finish(reminderRoles(), reminderServices.notifier.delivery(), requests, fetched, System.currentTimeMillis())
         } ?: return
-        posts(notices)
+        reminderServices.notifier.post(posts(notices))
     }
-    reminderServices.notifier.post(posts)
 }
 
 // Schedules the reminder job for the earliest next check, or cancels it when nothing is to be checked: reminders off,

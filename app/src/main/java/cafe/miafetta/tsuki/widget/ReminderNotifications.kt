@@ -17,6 +17,17 @@ internal object ReminderNotifications {
     // other metrics or roles stay. Role keys never contain "#".
     fun tag(subject: ReminderSubject, metricId: String) = "${ReminderLaunch.roleKey(subject)}#$metricId"
 
+    // A posted notification can outlive its rule. Match the original tag, including both role delimiters.
+    private val reminderTag = Regex("([^/#]+)/([^/#]+)/([^/#]+)#([a-z][a-z0-9_]*[.][a-z0-9_]+)")
+
+    fun removed(tag: String?, accountId: String?, retained: Set<ReminderSubject>): Boolean {
+        val match = reminderTag.matchEntire(tag ?: return false) ?: return false
+        val (provider, account, character, metric) = match.destructured
+        val game = SklandGame.fromProvider(provider) ?: return false
+        if (metric.substringBefore('.') != game.appCode || (accountId != null && account != accountId)) return false
+        return retained.none { it.providerId == provider && it.accountId == account && it.characterId == character }
+    }
+
     // "{role}（{game}）". Arknights labels keep the legacy "<name> · <server> · <uid>" form, of which only the name is
     // shown; Tsuki copy never shows "·". Newer games store the nickname as the label.
     fun title(role: SklandRole): String {

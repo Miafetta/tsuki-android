@@ -68,10 +68,10 @@ class ReminderChecksTest {
         val cached = sanity(135, now - hour, now - 2 * hour, fresh = false)
         val roles = mapOf(arknights to cache(cached))
         assertEquals(listOf(arknights), checks.due(roles, ReminderDelivery(), now))
-        assertTrue(checks.requesting(arknights, now))
+        assertTrue(checks.requesting(arknights, roles, ReminderDelivery(), now))
         assertEquals(ReminderCheckTimes(lastRequestAt = now), store.checks(arknights))
         // The interval holds at the request itself, whatever the planning said.
-        assertFalse(checks.requesting(arknights, now + 29 * minute))
+        assertFalse(checks.requesting(arknights, roles, ReminderDelivery(), now + 29 * minute))
         assertEquals(ReminderCheckTimes(lastRequestAt = now), store.checks(arknights))
         assertEquals(emptyList<Any>(), checks.finish(roles, ReminderDelivery(), mapOf(arknights to now), emptySet(), now + 5_000))
         assertEquals(TriggerRecord(FULL), store.read().entries.single().record)
@@ -90,7 +90,7 @@ class ReminderChecksTest {
         // A request at the full time fails (offline): the cache works it out and reports, marked as estimated.
         val at = now + 30 * minute
         assertEquals(listOf(arknights), checks.due(roles, ReminderDelivery(), at))
-        checks.requesting(arknights, at)
+        assertTrue(checks.requesting(arknights, roles, ReminderDelivery(), at))
         val notices = checks.finish(roles, ReminderDelivery(), mapOf(arknights to at), emptySet(), at + 5_000)
         assertEquals(listOf("理智已满"), notices.map { it.body })
         assertTrue(notices.single().estimated)
@@ -102,10 +102,74 @@ class ReminderChecksTest {
         saved(sanityFull)
         store.writeChecks(arknights, ReminderCheckTimes(now - 10_000, now - hour))
         // The adapter answered from its 20-second window: data, but no new snapshot to calibrate with.
-        checks.requesting(arknights, now)
+        assertTrue(checks.requesting(arknights, mapOf(arknights to cache(null)), ReminderDelivery(), now))
         checks.finish(mapOf(arknights to cache(null)), ReminderDelivery(), mapOf(arknights to now), setOf(arknights), now + 1_000)
         assertEquals(ReminderCheckTimes(now, now), store.checks(arknights))
         assertNull(ReminderPlanner.retryAfter(store.checks(arknights)))
+    }
+
+    @Test fun aDueRoleCanBecomeIneligibleWhileAnotherRequestRuns() {
+        saved(sanityFull, endfieldPercent)
+        val roles = mapOf(arknights to cache(null), endfield to cache(null))
+        val delivery = ReminderDelivery()
+        assertTrue(arknights in checks.due(roles, delivery, now))
+        assertFalse(checks.requesting(arknights, roles - arknights, delivery, now))
+        assertFalse(checks.requesting(arknights, roles, ReminderDelivery(false), now))
+        assertFalse(checks.requesting(arknights, roles, ReminderDelivery(true, setOf(arknights.providerId)), now))
+        val limited = roles + (arknights to ReminderRoleInput(now + hour) { null })
+        assertFalse(checks.requesting(arknights, limited, delivery, now))
+        store.setEnabled(false)
+        assertFalse(checks.requesting(arknights, roles, delivery, now))
+        store.setEnabled(true)
+        store.save(sanityFull.copy(enabled = false))
+        assertFalse(checks.requesting(arknights, roles, delivery, now))
+        store.delete(arknights, sanityFull.metricId)
+        assertFalse(checks.requesting(arknights, roles, delivery, now))
+        assertEquals(ReminderCheckTimes(), store.checks(arknights))
+        assertTrue(checks.requesting(endfield, roles, delivery, now))
+        store.deleteAccount(endfield.accountId)
+        assertFalse(checks.requesting(endfield, roles, delivery, now + 4 * hour))
+        assertTrue(store.read().subjects.isEmpty())
+    }
+
+    @Test fun aWidgetCalibrationCanMoveAQueuedRequestIntoTheFuture() {
+        saved(sanityFull)
+        val seen = sanity(100, now + 4 * hour, now, fresh = true)
+        val roles = mapOf(arknights to cache(seen))
+        assertTrue(arknights in checks.due(roles, ReminderDelivery(), now))
+        checks.calibrate(arknights, now, { seen }, now)
+        assertFalse(checks.requesting(arknights, roles, ReminderDelivery(), now + minute))
+        assertEquals(ReminderCheckTimes(lastCalibrationAt = now), store.checks(arknights))
+    }
+
+    @Test fun lateSuccessCannotRecreateDeletedChecksOrCalibrateAReplacementRule() {
+        saved(sanityFull, endfieldPercent)
+        val roles = mapOf(arknights to cache(null), endfield to cache(null))
+        val delivery = ReminderDelivery()
+        val requests = roles.keys.associateWith { now }
+        roles.keys.forEach { assertTrue(checks.requesting(it, roles, delivery, now)) }
+        store.retainRoles(arknights.accountId, setOf(endfield))
+        checks.finish(roles, delivery, requests, roles.keys, now + minute)
+        assertFalse(arknights in store.read().subjects)
+        assertEquals(ReminderCheckTimes(now, now), store.checks(endfield))
+        store.clear()
+        store.save(sanityFull)
+        checks.finish(roles, delivery, requests, roles.keys, now + minute)
+        assertTrue(store.read().checks.isEmpty())
+    }
+
+    @Test fun turningOffDeliveryDuringARequestPreservesTheIntervalButDoesNotCalibrate() {
+        saved(sanityFull)
+        val roles = mapOf(arknights to cache(null))
+        assertTrue(checks.requesting(arknights, roles, ReminderDelivery(), now))
+        val requests = mapOf(arknights to now)
+        checks.finish(roles, ReminderDelivery(false), requests, roles.keys, now + minute)
+        checks.finish(emptyMap(), ReminderDelivery(), requests, roles.keys, now + minute)
+        store.setEnabled(false)
+        checks.finish(roles, ReminderDelivery(), requests, roles.keys, now + minute)
+        assertEquals(ReminderCheckTimes(lastRequestAt = now), store.checks(arknights))
+        store.setEnabled(true)
+        assertFalse(checks.requesting(arknights, roles, ReminderDelivery(), now + 29 * minute))
     }
 
     @Test fun aRuleChangedWhileItWasJudgedSendsNothing() {
