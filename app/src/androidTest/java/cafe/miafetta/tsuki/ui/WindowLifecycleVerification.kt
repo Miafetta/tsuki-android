@@ -123,7 +123,8 @@ private class WindowLifecycleCheck(private val runner: WidgetRenderInstrumentati
     }
 
     private fun configEditorState() {
-        val roles = listOf(UiRole("fixture", "测试账号", "fixture-role", "测试角色", FakeArknightsAdapter.ID))
+        val first = UiRole("fixture", "测试账号", "fixture-role", "测试角色", FakeArknightsAdapter.ID)
+        val roles = listOf(first, first.copy(id = "fixture-other", label = "第二角色"))
         val cache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(8)
         runner.uiContentOnCreate = { host -> host.setContent {
             key("window-lifecycle-config") {
@@ -139,11 +140,18 @@ private class WindowLifecycleCheck(private val runner: WidgetRenderInstrumentati
         } }
         runner.runOnMainSync { runner.uiContentOnCreate?.invoke(checkNotNull(current)) }
         settle()
+        click("角色")
+        click("第二角色")
         click("配色")
         click("深色")
         check(find("深色") != null)
         recreate()
         check(find("深色") != null) { "Widget palette lost on recreation" }
+        check(find("第二角色") != null) { "Widget role lost on recreation" }
+        ui.shell("input keyevent BACK")
+        settle()
+        click("添加")
+        check(find("浅色") != null && find("测试角色") != null) { "Dismissed widget choices leaked into a new sheet" }
         ui.shell("input keyevent BACK")
         settle()
         check(checkNotNull(scrollable(ui.rootInActiveWindow)).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))

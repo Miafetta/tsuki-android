@@ -75,12 +75,18 @@ private fun ConfigEditorPager(roles: List<UiRole>, busy: Boolean, error: String,
     previewSnapshot: suspend (UiRole) -> WidgetSnapshot?, show: Boolean, onDismissFinished: (() -> Unit)?,
     initialTheme: String, overviewPreview: Pair<String, WidgetSnapshot?>?, game: String,
     initialRoleKeys: Map<String, String>, initialSnapshots: Map<String, Pair<String, WidgetSnapshot?>>) {
-    val pagerState = rememberPagerState(initialPage = widgetCatalogIndex(game, initialTheme)) { widgetCatalog.size }
+    val initialPage = widgetCatalogIndex(game, initialTheme)
+    val pagerState = rememberPagerState(initialPage = initialPage) { widgetCatalog.size }
     val scope = rememberCoroutineScope()
-    var selectedKeys by rememberSaveable(show, stateSaver = RoleKeysSaver) {
+    var selectedKeys by rememberSaveable(show, initialPage, stateSaver = RoleKeysSaver) {
         mutableStateOf(defaultRoleKeys(roles, initialRoleKeys, overviewPreview))
     }
-    LaunchedEffect(show, game, initialTheme) { if (show) pagerState.scrollToPage(widgetCatalogIndex(game, initialTheme)) }
+    // The pager restores its own position. Only a new opening should return to the catalog selection.
+    var openedAt by rememberSaveable { mutableIntStateOf(if (show) initialPage else -1) }
+    LaunchedEffect(show, initialPage) {
+        if (show && openedAt != initialPage) pagerState.scrollToPage(initialPage)
+        openedAt = if (show) initialPage else -1
+    }
     val loaded = Branding.games.associate { (gameId, _) ->
         val gameRole = resolveRole(roles, selectedKeys, gameId)
         val fetched by key(gameId) {
