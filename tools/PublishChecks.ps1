@@ -135,11 +135,11 @@ function Get-CheckedRelease([bool]$Draft) {
         throw 'Release ID, draft state, tag, title or author mismatch'
     }
     if (![string]::Equals((ConvertTo-ReleaseBody $record.body),$body,[StringComparison]::Ordinal)) { throw 'Release body mismatch' }
-    foreach ($url in $record.html_url,$view.url) {
-        if ($url -cne "$repositoryUrl/releases/tag/$tag" -and
-            (!$Draft -or $url -cnotmatch "^$([regex]::Escape($repositoryUrl))/releases/untagged/[a-zA-Z0-9_-]+$")) {
-            throw 'Release URL mismatch'
-        }
+    $draftUrl = "\A$([regex]::Escape($repositoryUrl))/releases/(?:untagged/[a-zA-Z0-9_-]+|tag/untagged-[0-9a-f]{20})\z"
+    if (![string]::Equals($record.html_url,$view.url,[StringComparison]::Ordinal) -or
+        (![string]::Equals($record.html_url,"$repositoryUrl/releases/tag/$tag",[StringComparison]::Ordinal) -and
+            (!$Draft -or $record.html_url -cnotmatch $draftUrl))) {
+        throw 'Release URL mismatch'
     }
     return $record
 }

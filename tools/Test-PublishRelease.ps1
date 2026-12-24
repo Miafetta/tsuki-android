@@ -102,6 +102,15 @@ function Invoke-PublishGh($Arguments, $Destination) {
     if ($Case -eq 'author') { $record.author.login = 'someone' }
     if ($Case -eq 'notes') { $record.body = 'other' }
     if ($Case -eq 'tag-mismatch') { $record.tag_name = 'v8.9.9' }
+    $draftUrl = "$url/releases/tag/untagged-0123456789abcdefabcd"
+    switch ($Case) {
+        'draft-url' { $record.html_url = $draftUrl }
+        'public-draft-url' { $record.html_url = $draftUrl }
+        'legacy-url' { $record.html_url = "$url/releases/untagged/legacy_1-2" }
+        'bad-suffix' { $record.html_url = $draftUrl + 'a' }
+        'bad-hex' { $record.html_url = $draftUrl.Replace('abcd','ABCD') }
+        'bad-domain' { $record.html_url = $draftUrl.Replace('github.com','github.com.example.org') }
+    }
     switch -Regex ($command) {
         '^api user' { return 'maintainer' }
         '^repo view Miafetta/tsuki-android ' {
@@ -128,6 +137,7 @@ function Invoke-PublishGh($Arguments, $Destination) {
         }
         '^release view ' {
             $node = if ($Case -eq 'node') { 'another' } else { 'node' }
+            if ($Case -eq 'url-mismatch') { $record.html_url = $draftUrl }
             return @{ id = $node; name = $title; tagName = $tag; isDraft = $state.draft
                 isPrerelease = $false; url = $record.html_url } | ConvertTo-Json
         }
@@ -215,10 +225,17 @@ function Get-MockReleaseResponse {
     Confirm-Failure 'foreign-id' { & $entry @candidate -DraftOnly -ReleaseId 9876 } 'ID'
     Confirm-Failure 'unverified' $publish 'receipt|verified'
     Confirm-Failure 'digest' $resume 'digest'
+    foreach ($mode in 'bad-suffix','bad-hex','bad-domain','url-mismatch') {
+        Confirm-Failure $mode $resume 'Release URL mismatch'
+    }
     if ($state.upload) { throw 'Uploaded before checking existing assets' }
+    $case = 'draft-url'
     $verified = & $resume
     if ($state.create -ne 2 -or $state.upload -ne 1 -or $verified.ReleaseId -ne 1234) { throw 'Unsafe recovery' }
+    if (!$verified.IsDraft -or !$verified.Url.EndsWith('/releases/tag/untagged-0123456789abcdefabcd')) { throw 'Wrong draft URL' }
+    $case = 'legacy-url'
     $null = & $resume
+    $case = ''
     Confirm-Failure 'duplicate' $draft 'exist|receipt'
     Confirm-Failure 'replaced' $publish 'receipt'
     Confirm-Failure 'bad-download' $publish 'digest'
@@ -244,8 +261,10 @@ function Get-MockReleaseResponse {
     $state.draft = $true
     $created = & $entry @candidate -DraftOnly -Artifacts $fresh
     if (!$created.IsDraft -or $state.create -ne 3 -or $state.upload -ne 1) { throw 'Unexpected creation' }
+    Confirm-Failure 'public-draft-url' { & $entry @candidate -Publish -ReleaseId 1234 -Artifacts $fresh } '已公开，验证异常.*URL'
+    $state.draft = $true
     Confirm-Failure 'wrong-latest' { & $entry @candidate -Publish -ReleaseId 1234 -Artifacts $fresh } '已公开，验证异常.*Latest'
-    if ($state.patch -ne 2) { throw 'Missing publish action' }
+    if ($state.patch -ne 3) { throw 'Missing publish action' }
     Write-Output "PASS simulated preview, recovery, publication and $tests negative checks"
 } finally {
     $env:PATH = $originalPath
