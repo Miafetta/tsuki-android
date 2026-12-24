@@ -19,7 +19,7 @@
 | `tsuki.providers` | 数据源适配、网络、凭据、头像缓存 | `core` |
 | `tsuki.widget` | RemoteViews 渲染、Provider、后台刷新与提醒的任务和通知（`ReminderJob`、`ReminderNotifier`）（`:widgetProvider` 进程，**不得引用 Compose 或 `ui`**） | `core`、`providers` |
 | `tsuki.ui` | 应用入口组合：`TsukiApp`、`AppRoot`、`AppScaffold`、`TsukiNavHost`／`TsukiNavEntry`（`TsukiNav.kt`） | `ui.*`、`core` |
-| `tsuki.ui.state` | `AppState`（ViewModel）、`AppController`、消息、配置面板状态、路由、页面编号与偏好键；提醒设置页的状态与跨进程调用（`ReminderSettings`、`ReminderCalls`） | `core`；**不得引用 Compose UI 组件** |
+| `tsuki.ui.state` | `AppState`（ViewModel）、`RoleSelections`、`WebLoginData`、`AppController`、消息、配置面板状态、路由、页面编号与偏好键；提醒设置页的状态与跨进程调用（`ReminderSettings`、`ReminderCalls`） | `core`；**不得引用 Compose UI 组件** |
 | `tsuki.ui.theme` | `TsukiAppTheme`、`TsukiTextStyles`、`Branding`（游戏／平台／配色名）与品牌图像 | Miuix、`SklandGame`（游戏名） |
 | `tsuki.ui.glass` | 玻璃宿主、后端（MiGlass / miuix-blur / 不透明）、表面参数 | Miuix、`ui.theme` |
 | `tsuki.ui.components` | 无状态、可预览的小组件；只接收数据与回调。共用的手势、轮播与动效辅助也放这里，可以带少量状态：`SlotMotion` 由底栏与部件页切换按钮共用；`PagerSwipeGuard` 要同时被切换按钮和 `AppScaffold` 引用，而组件不能引用上层的 `tsuki.ui`，所以放在这一层；`WidgetPreviewPager` 为新建面板提供横向轮播 | `ui.theme`、`ui.glass`、`core` 的模型、`state` 的数据类型 |
@@ -54,7 +54,7 @@
 | --- | --- |
 | `app/` | 应用源码、资源、单元测试与设备测试 |
 | `gradle/`、`gradlew*`、根目录构建文件 | Gradle Wrapper 与构建配置 |
-| `tools/` | 可复用脚本（设备测试、签名）；不放构建产物和一次性脚本 |
+| `tools/` | 可复用脚本（设备测试、签名、验包、发布与离线模拟）；不放构建产物和一次性脚本 |
 | `docs/` | 当前有效的约束与说明，过时内容直接修改或删除，不保留历史记录 |
 | 根目录 `README.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`、`LICENSE` | 项目说明、更新日志、贡献指南、安全策略与许可证 |
 

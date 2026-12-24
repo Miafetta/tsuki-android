@@ -8,7 +8,7 @@
 
 - **JDK**：JDK 21 及以上（`app/build.gradle.kts` 设置 Java 21 源码与目标兼容级别）
 - **Android SDK Platform**：API 37（`compileSdk = 37`，`targetSdk = 37`，`minSdk = 33`）
-- **Android SDK Build Tools**：`app/build.gradle.kts` 未显式锁定 `buildToolsVersion`，普通 Gradle 构建由 AGP 使用默认版本；**运行仓库中的维护者签名脚本（`tools/Sign-Release.ps1`、`tools/Sign-Debug.ps1`）显式要求 Build Tools `36.0.0`**
+- **Android SDK Build Tools**：`app/build.gradle.kts` 未显式锁定 `buildToolsVersion`，普通 Gradle 构建由 AGP 使用默认版本；**维护者签名、离线验包和设备测试中的正式包恢复预检显式要求 Build Tools `36.0.0`**
 - **Android SDK Platform-Tools**：`adb`（仅在连接设备安装 APK 或执行设备测试时需要）
 
 ### 项目工具链版本
@@ -28,6 +28,7 @@
 | --- | --- | --- |
 | 普通 Gradle 构建（`gradlew` / `gradlew.bat`） | Windows / macOS / Linux | 读取仓库根目录 `local.properties` 的 `sdk.dir`，或环境变量 `ANDROID_HOME` / `ANDROID_SDK_ROOT` |
 | 维护者签名脚本（`tools/Sign-Release.ps1`、`tools/Sign-Debug.ps1`） | 仅 Windows（PowerShell 7） | 从默认 SDK 路径下的 `build-tools/36.0.0` 调用 `zipalign.exe`、`apksigner.bat`、`aapt.exe`，并通过 Windows DPAPI 读取仓库外的维护者加密口令 |
+| 验包与发布（`tools/Verify-Release.ps1`、`tools/Publish-Release.ps1`） | Windows（PowerShell 7） | 验包沿用同一套 Build Tools，无需签名材料。发布入口另用 Git，只有草稿和正式发布模式调用 GitHub CLI，见[发布指南](RELEASES.md) |
 | 设备测试脚本（`tools/Run-DeviceTests.ps1`） | Windows（PowerShell 7） | 默认构建与签名复用 `gradlew.bat` 与 `Sign-Debug.ps1`；`adb` 优先查找默认 SDK 路径下的 `platform-tools/adb.exe`，不存在时回退到 `PATH` 中的 `adb`（详见[测试指南](TESTING.md)） |
 
 ## 2. 配置 Android SDK 路径
@@ -101,13 +102,11 @@ macOS / Linux：
 
 ### 正式版签名（维护者）
 
-正式版先通过 `:app:assembleRelease` 构建 `app/build/outputs/apk/release/app-release-unsigned.apk`，再由维护者在 Windows（PowerShell 7）下使用仓库外保管的私钥与签名链运行 `tools/Sign-Release.ps1`。脚本依次调用 Build Tools `36.0.0` 完成：
+在干净的候选提交目录完成构建后，维护者用 `tools/Sign-Release.ps1` 处理本次生成的 `app/build/outputs/apk/release/app-release-unsigned.apk`。脚本不会初始化签名链。签名材料不复制到工作区。完整的参数、验包和发布顺序见[发布指南](RELEASES.md)。
 
-1. 使用 `zipalign` 执行 4 字节对齐。
-2. 使用 `apksigner` 按签名链签名（`--rotation-min-sdk-version 33`、`--debuggable-apk-permitted false`），输出 `Tsuki-<版本>-release.apk`。
-3. 在 API 33 与 API 37 条件下校验签名与证书指纹、复核对齐，并用 `aapt` 核对包名、版本号与非 Debuggable 属性。
-
-GitHub Releases 发布正式包时，会同步提供 APK 与签名证书的 SHA-256 校验值。
+1. 检查源码、提交、构建时间、输出元数据与未签名包，用 `zipalign` 执行 4 字节对齐。
+2. 用 `apksigner` 沿用既有签名链签名（`--rotation-min-sdk-version 33`、`--debuggable-apk-permitted false`）。签名后仅复制为 `Tsuki-<版本>-release.apk` 和 `Tsuki.apk`。
+3. 核对 API 33、37 各自唯一的当前签名证书、包名、版本、SDK、非 Debuggable、对齐、大小和两份文件的字节一致性。核验清单分别记录 APK SHA-256、签名证书 SHA-256 和构建提交。
 
 ### 自行构建与覆盖安装限制
 

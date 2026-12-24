@@ -26,7 +26,7 @@ Tsuki is an Android home screen widget app built for Xiaomi HyperOS to view real
 - **Multiple Accounts and Roles**: Supports up to 10 Skland accounts (in-app web sign-in or manual Cred), game switching at the top of Overview, and flexible character switching across Overview and widgets.
 - **Notifications and Reminders**: Disabled by default. Once enabled, configure per-role rules for both games; Tsuki checks in the background and opens the matching character overview when tapped.
 - **HyperOS-Style Interface**: Built with [Miuix](https://github.com/compose-miuix-ui/miuix). Choose light, dark, or system mode. With blur enabled, Tsuki uses native HyperOS materials when supported, falling back to miuix-blur or an opaque background.
-- **Privacy Protection**: Runs without its own server and includes no advertising, analytics, or tracking SDKs; credentials are encrypted with Android Keystore and excluded from cloud backup and device transfer.
+- **Privacy Protection**: Runs without its own server and includes no advertising, analytics, or tracking SDKs; saved account credentials are encrypted using an Android Keystore key and excluded from cloud backup and device transfer.
 
 ## Requirements
 
@@ -55,10 +55,10 @@ For full metrics, account management, permissions, and reminder details, see the
 
 Tsuki has no server of its own, contains no advertising, analytics, or tracking SDKs, and does not collect device identifiers.
 
-- **Local Storage and Credential Protection**: Accounts, roles, cached snapshots, widget configs, and reminder settings are kept in app-private storage and excluded from cloud backup and device transfer. Cred values are encrypted with AES-256-GCM using a non-exportable Android Keystore key and never enter logs, crash reports, or saved UI state. Deleting an account removes its credentials, cached role data, and reminders and unlinks its widgets. Local preferences may retain identifiers for previously selected roles.
-- **Network Requests and Clipboard**: Tsuki fetches account and game data from `zonai.skland.com` and public avatars from `web.hycdn.cn` without sending account information to the asset server. Tsuki reads the clipboard once when you tap Paste in the Cred field.
-- **Optional Web Sign-In**: For main-frame navigations that WebView can intercept, Tsuki allows only HTTPS pages on `skland.com`, `hypergryph.com`, and their subdomains. The official page may load other services such as CAPTCHA. Tsuki does not read or store your password or verification codes. It requests cleanup when it obtains your Cred or you leave the page, retaining the session across configuration changes. After an interruption, the next eligible launch attempts to clear only cookies and site storage. Cookie deletion is asynchronous.
-- **Refreshes and Reminders**: Regular refreshes for the same role do not start another request within 20 seconds. A rate-limited widget retries automatically at most once. Reminders are off by default. With rules and notifications enabled, `JobScheduler` schedules reminder requests at least 30 minutes apart per role. Cached data may be evaluated sooner. Tsuki **never** checks in automatically.
+- **Local Storage and Credential Protection**: Accounts, roles, cached snapshots, widget configs, and reminder settings are kept in app-private storage and excluded from cloud backup and device transfer. Saved Cred values are encrypted with AES-256-GCM using a non-exportable Android Keystore key and never enter logs, crash reports, or saved UI state. Deleting an account removes its credentials, cached role data, and reminders and unlinks its widgets. Tsuki also clears matching role selections and pending widget requests and asks Android to withdraw those notifications. You can reconfigure the widgets. Other accounts, general preferences and cached public avatars remain.
+- **Network Requests and Clipboard**: Tsuki fetches account and game data from `zonai.skland.com` and public avatars from `web.hycdn.cn` without sending account information to the asset server. Tsuki reads the clipboard once when you tap Paste in the Cred field. If the name is blank and the Cred format is valid, Tsuki attempts to fetch your Skland nickname before you save.
+- **Optional Web Sign-In**: For main-frame navigations that WebView can intercept, Tsuki allows only HTTPS pages on `skland.com`, `hypergryph.com`, and their subdomains. The official page may load other services such as CAPTCHA. Tsuki does not read or store your password or verification codes. Only the starting site's local storage can supply the Cred. You confirm before saving. Restoring the same sign-in page preserves an active session. Tsuki requests cleanup on exit or Cred handoff and retries interrupted cleanup using a local marker. It checks cookies and clears and checks the starting site's local storage before a new sign-in. It cannot confirm that every site's data was erased.
+- **Refreshes and Reminders**: After a successful cache read, Overview tries to refresh missing snapshots or snapshots at least five minutes old unless a failure or refresh is already present. Requests for the same role are deduplicated for 20 seconds. A rate-limited widget retries automatically at most once if given a future retry time. Reminders are off by default. With rules and notifications enabled, `JobScheduler` schedules reminder requests at least 30 minutes apart per role. Cached data may be evaluated sooner. Tsuki **never** checks in automatically.
 
 See the [Usage Guide](USAGE.md#1-添加与管理账号) (Chinese) for details on web data cleanup and account removal. The in-app notice is under “Me → Data & Privacy” (`我的 → 数据与隐私`, [`PrivacyPage.kt`](../app/src/main/java/cafe/miafetta/tsuki/ui/pages/PrivacyPage.kt)).
 
@@ -98,7 +98,7 @@ macOS / Linux:
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-Use a separate test device for `tools/Run-DeviceTests.ps1` when possible. Default scenarios do not intentionally save accounts or edit existing widget bindings. They may open the live app, make network requests, write caches and role preferences, and generate screenshots and logs. The default installation attempts to replace an existing build with a compatible signature. See the [Testing Guide](TESTING.md) (Chinese) for scenarios and side effects and [Development Constraints §8](DEVELOPMENT_CONSTRAINTS.md#8-测试与验收) (Chinese) for required checks.
+Run `tools/Run-DeviceTests.ps1` on a dedicated test device or emulator. Default UI scenarios use offline fixtures without saving accounts or changing widget bindings. Tests generate logs or screenshots. App startup can trigger cleanup of an interrupted web sign-in. The default install uses the maintainer's signing chain to replace compatible builds. `-SkipInstall` does not isolate existing data. See the [Testing Guide](TESTING.md) (Chinese) for scenarios and side effects and [Development Constraints §8](DEVELOPMENT_CONSTRAINTS.md#8-测试与验收) (Chinese) for required checks.
 
 ## Project Structure
 
@@ -109,12 +109,13 @@ Use a separate test device for `tools/Run-DeviceTests.ps1` when possible. Defaul
 | `app/src/androidTest/` | On-device UI, lifecycle, and widget rendering tests |
 | `docs/` | User, build, test, and developer documentation plus public documentation assets |
 | `gradle/` | Gradle Wrapper and version configuration |
-| `tools/` | PowerShell scripts for device testing and APK signing |
+| `tools/` | PowerShell scripts for device testing, signing, verification and releases |
 
 ## Documentation
 
 - [Usage Guide](USAGE.md) (Chinese): Account management, game metrics, widget setup, Xiaomi shortcut permissions, and notification reminders.
 - [Building Guide](BUILDING.md) (Chinese): SDK path setup, toolchain versions, release builds, and APK signing workflow.
+- [Release Guide](RELEASES.md) (Chinese) covers maintainer signing, offline verification, draft review and publication.
 - [Testing Guide](TESTING.md) (Chinese): Unit tests, device test script options, scenario catalog, and side effects.
 - [Development Constraints](DEVELOPMENT_CONSTRAINTS.md) (Chinese): Compatibility, credential security, widget pinning, blur materials, signing, and verification rules.
 - [Architecture Decisions](ARCHITECTURE_DECISIONS.md) (Chinese): Process boundaries, data flow, background reminders, and multi-game design.
@@ -123,12 +124,6 @@ Use a separate test device for `tools/Run-DeviceTests.ps1` when possible. Defaul
 - [Adding a Game](ADDING_A_GAME.md) (Chinese): Extension points, integration steps, and pre-submission checklist for new games.
 - [UI Asset Sources](UI_ASSET_SOURCES.md) (Chinese): Ownership and provenance for trademarks, official widget elements, Miuix icons, and Tsuki-original icons.
 - [Changelog](../CHANGELOG.md) (Chinese): User-facing release history.
-
-## Related Projects
-
-| Project | Description |
-| --- | --- |
-| [Hikari](https://github.com/Miafetta/hikari-android) | Shizuku-based Android device status collection and sync app |
 
 ## Contributing
 

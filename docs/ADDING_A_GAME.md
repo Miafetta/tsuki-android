@@ -106,7 +106,7 @@
 - **数据与隐私**（`ui/pages/PrivacyPage.kt`）：新增的网络地址、保存的数据，并修改页内的更新日期。
 - **开源许可**（`ui/pages/LicensesPage.kt`）：新的第三方组件，以及商标声明。
 - **[素材来源](UI_ASSET_SOURCES.md)**：新图标的出处与权利人。
-- **README**：功能、隐私与许可几节，以及 `CHANGELOG.md`。
+- **双语入口**：[中文](../README.md)和[英文](README.md)的功能、隐私与许可章节，另更新使用指南与 `CHANGELOG.md`。
 
 ## 4. 测试
 
@@ -115,7 +115,7 @@
   - `render`：新小部件的原生渲染。
   - `appUi`：概览、部件页、配置面板。
   - 涉及导航或生命周期时，加上 `session-restore` 与 `page-swipe`。
-  - 涉及账号添加或网页登录时，加上 `web-login`（会打开官方首页，不登录）。
+  - 涉及账号添加或网页登录时，加上 `web-login`（禁网本地页面和虚构账号）。验证中断恢复时，按[测试指南](TESTING.md)连续运行 `web-login-kill`、`web-login-after-kill`。
   - 涉及通知提醒的设置页时，加上 `reminders`（只读，不保存规则）。
 - **真实桌面**：添加、刷新、编辑、重启后恢复。另外要确认已有的《明日方舟》与终末地小部件在升级后不受影响。
 
