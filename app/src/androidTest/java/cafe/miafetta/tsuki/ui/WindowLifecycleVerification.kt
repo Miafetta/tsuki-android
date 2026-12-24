@@ -106,7 +106,7 @@ private class WindowLifecycleCheck(private val runner: WidgetRenderInstrumentati
         lateinit var retained: AppState
         runner.runOnMainSync {
             retained = ViewModelProvider(checkNotNull(current))[AppState::class.java]
-            check(retained.selections.preferences == null && checkNotNull(current).skipPinCleanupForTest)
+            check(retained.selections.preferences == null && checkNotNull(current).offlineUiFixture)
             retained.busy = true
         }
         recreate()

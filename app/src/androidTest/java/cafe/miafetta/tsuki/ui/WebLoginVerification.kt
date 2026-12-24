@@ -1,14 +1,11 @@
 package cafe.miafetta.tsuki.ui
 
-import cafe.miafetta.tsuki.providers.SklandWebLogin
-import cafe.miafetta.tsuki.ui.state.UiPreferences
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,75 +14,73 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.edit
 import androidx.core.view.children
 import cafe.miafetta.tsuki.MainActivity
+import cafe.miafetta.tsuki.StorageContract
+import cafe.miafetta.tsuki.providers.SklandWebLogin.START_URL
+import cafe.miafetta.tsuki.ui.state.UiPreferences
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.util.UUID
 
-// Web login on the production app against the official start page; nothing is signed in and no account is saved. It
-// checks what the user cannot see: cookies and page storage are wiped when the page closes but survive a configuration
-// change, system back steps back inside the page first, and a failed load offers a retry. The user's clipboard and
-// theme are put back afterwards. Each step loads the official page at most once.
-private const val CHECK_KEY = "tsuki_wipe_check"
-// The space keeps it from looking like a Cred, so the editor never sends it to read a nickname for a blank name.
 private const val PASTED = "tsuki-paste-check 0123456789"
+private const val OPEN = "在森空岛网页登录"
 
+// The production update editor over an in-memory named account. Only inline documents are loaded, never a real login.
 internal fun AppUiVerification.verifyWebLogin(host: MainActivity, folder: File): String {
-    val clipboard = checkNotNull(targetContext.getSystemService(ClipboardManager::class.java))
     val preferences = targetContext.getSharedPreferences(UiPreferences.FILE, 0)
-    val theme = preferences.getString("theme", null)
-    var clip: ClipData? = null
-    runOnMainSync { clip = clipboard.primaryClip }
-    try {
-        openUpdateEditor(host)
-        verifyPaste(host, clipboard)
-        openWebLogin(host, folder, "light")
-        plantSessionData(host)
-        verifyInPageBack(host)
-        val recreated = recreate(host)
-        awaitPane(recreated, "网页登录")
-        awaitOfficialPage(recreated)
-        check(cookiePresent() && markerExists() && localValue(recreated) == "\"1\"") { "Session lost on recreation" }
-        verifyLoadFailure(recreated, folder)
-        click("返回")
-        awaitPane(recreated, "更新账号")
-        awaitWiped()
-        preferences.edit(commit = true) { putString("theme", "DARK") }
-        val dark = recreate(recreated)
-        awaitPane(dark, "更新账号")
-        openWebLogin(dark, folder, "dark")
-        check(!cookiePresent() && localValue(dark) == "null") { "Web data survived leaving the page" }
-        shell("input keyevent BACK")
-        awaitPane(dark, "更新账号")
-        awaitWiped()
-        shell("input keyevent BACK")
-        hostRunner.settleUi()
-        return "PASS: paste and Update helper; official page light/dark; in-page back; session kept on recreation " +
-            "and wiped on leaving; load failure and retry; re-entry starts clean"
-    } finally {
-        preferences.edit(commit = true) { if (theme == null) remove("theme") else putString("theme", theme) }
-        runOnMainSync { clip?.let(clipboard::setPrimaryClip) ?: clipboard.clearPrimaryClip() }
+    fun theme(value: String, activity: Activity): Activity {
+        preferences.edit(commit = true) { putString(StorageContract.THEME, value) }
+        return recreate(activity)
     }
+    val light = theme("LIGHT", host)
+    openUpdateEditor(light)
+    verifyPaste(light)
+    val initial = openWebLogin(light)
+    checkSession(initial, null)
+    capture(folder, "web-login-offline-light")
+    val token = plantSession(initial)
+    verifyInPageBack(light, initial)
+    val recreated = recreate(light)
+    val restored = awaitLogin(recreated)
+    checkSession(restored, token)
+    verifyLoadFailure(recreated, restored, folder)
+    checkSession(restored, token)
+
+    // Reopen as soon as the editor accepts input, without waiting for the departing session's cleanup.
+    click("返回")
+    awaitPane(recreated, "更新账号", settle = false)
+    val reopened = openWebLogin(recreated)
+    checkSession(reopened, null)
+    val fresh = plantSession(reopened)
+    Thread.sleep(1200)
+    checkSession(reopened, fresh)
+    verifyInPageBack(recreated, reopened)
+    shell("input keyevent BACK")
+    awaitPane(recreated, "更新账号")
+    awaitWiped()
+    check(credText(recreated).isEmpty()) { "Cancelling login filled the editor" }
+
+    val dark = theme("DARK", recreated)
+    awaitPane(dark, "更新账号")
+    val darkView = openWebLogin(dark)
+    checkSession(darkView, null)
+    capture(folder, "web-login-offline-dark")
+    verifyCredHandoff(dark, darkView)
+    check(hostRunner.fixtures.accountRequests.get() == 0) { "Unexpected nickname lookup or account write" }
+    return "PASS: offline light/dark; paste and update; in-page Back; rotation retained session; failure and retry; " +
+        "immediate re-entry; synthetic Cred filled once without account calls; cookie and login-origin keys cleared"
 }
 
-// First half of the killed-process check: leaves the login page open with data on disk, then kills this process.
-internal fun AppUiVerification.killDuringWebLogin(host: MainActivity, folder: File): Nothing {
+internal fun AppUiVerification.killDuringWebLogin(host: MainActivity): Nothing {
     openUpdateEditor(host)
-    openWebLogin(host, folder, "kill")
-    plantSessionData(host)
-    android.os.Process.killProcess(android.os.Process.myPid())
-    error("Process survived killProcess")
+    killWithSession(openWebLogin(host))
 }
 
-// Second half: a fresh launch of the production app wipes what the killed login page left behind.
 internal fun AppUiVerification.verifyWipedAfterKill(): String {
-    val deadline = android.os.SystemClock.uptimeMillis() + 5000
-    while ((cookiePresent() || markerExists()) && android.os.SystemClock.uptimeMillis() < deadline) Thread.sleep(200)
-    check(!cookiePresent() && !markerExists()) { "Web data survived the killed login page" }
-    return "PASS: web data left by a killed login page is wiped on the next launch"
+    awaitWiped()
+    return "PASS: killed session was present before launch; marker, cookie and tested login-origin keys absent after launch"
 }
 
-private fun AppUiVerification.openUpdateEditor(host: MainActivity) {
-    runOnMainSync { check(host.clickSemantics { it.config.getOrNull(SemanticsProperties.TestTag) == "nav-tab:2" }) }
+private fun AppUiVerification.openUpdateEditor(host: Activity) {
+    runOnMainSync { check(host.clickSemantics { it.tag == "nav-tab:2" }) }
     hostRunner.settleUi()
     click("账号菜单")
     hostRunner.settleAccessibility()
@@ -95,77 +90,146 @@ private fun AppUiVerification.openUpdateEditor(host: MainActivity) {
     check(credText(host).isEmpty()) { "Update must not prefill the stored Cred" }
 }
 
-private fun AppUiVerification.verifyPaste(host: MainActivity, clipboard: ClipboardManager) {
-    runOnMainSync { clipboard.setPrimaryClip(ClipData.newPlainText("check", PASTED)) }
-    click("粘贴 Cred")
-    frames(host)
-    // A hidden field exposes only its masked text, so the value is read once it is shown.
-    click("显示 Cred")
-    frames(host)
-    check(credText(host) == PASTED && find(PASTED, exact = true) != null) { "Paste did not fill the Cred" }
-    click("隐藏 Cred")
+private fun AppUiVerification.verifyPaste(host: Activity) {
+    runner.awaitWindowFocus(host)
+    val clipboard = checkNotNull(targetContext.getSystemService(ClipboardManager::class.java))
+    var saved: ClipData? = null
     runOnMainSync {
-        val field = host.semanticsNodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "account-cred" }
-        checkNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action).invoke(AnnotatedString(""))
+        check(host.hasWindowFocus())
+        saved = clipboard.primaryClip
+        check(saved != null || !clipboard.hasPrimaryClip()) { "Cannot preserve clipboard" }
+    }
+    try {
+        runOnMainSync { clipboard.setPrimaryClip(ClipData.newPlainText("check", PASTED)) }
+        click("粘贴 Cred")
+        frames(host)
+        click("显示 Cred")
+        frames(host)
+        check(credText(host) == PASTED && find(PASTED, exact = true) != null) { "Paste did not fill the Cred" }
+        click("隐藏 Cred")
+        clearCred(host)
+    } finally {
+        runOnMainSync {
+            val current = clipboard.primaryClip
+            check(current?.itemCount == 1 && current.getItemAt(0).text?.toString() == PASTED) {
+                "Clipboard changed outside the test; leaving the new clipboard untouched"
+            }
+            saved?.let(clipboard::setPrimaryClip) ?: clipboard.clearPrimaryClip()
+            val restored = clipboard.primaryClip
+            check(restored?.itemCount == saved?.itemCount &&
+                restored?.description?.label?.toString() == saved?.description?.label?.toString()) { "Clipboard restoration failed" }
+        }
+    }
+}
+
+private fun AppUiVerification.clearCred(host: Activity) {
+    runOnMainSync {
+        val field = host.semanticsNodes().single { it.tag == "account-cred" }
+        check(checkNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action).invoke(AnnotatedString("")))
     }
     frames(host)
     check(credText(host).isEmpty() && find("留空则保留当前 Cred 不变", exact = true) != null)
 }
 
-private fun AppUiVerification.openWebLogin(host: Activity, folder: File, name: String) {
-    click("在森空岛网页登录")
-    awaitPane(host, "网页登录")
-    check(markerExists()) { "Login page did not mark its data for cleanup" }
-    awaitOfficialPage(host)
+private fun AppUiVerification.verifyCredHandoff(host: Activity, view: WebView) {
+    plantSession(view)
+    val synthetic = UUID.randomUUID().toString()
+    evaluate(view, "localStorage.setItem('SK_OAUTH_CRED_KEY','$synthetic')")
+    awaitPane(host, "更新账号")
+    awaitWiped()
+    // No screenshots after planting the synthetic value. The hidden field exposes only masked characters.
+    click("显示 Cred")
     frames(host)
-    capture(folder, "web-login-official-$name")
-}
-
-private fun AppUiVerification.plantSessionData(host: Activity) {
-    val view = webView(host)
-    runOnMainSync {
-        CookieManager.getInstance().setCookie(SklandWebLogin.START_URL, "$CHECK_KEY=1; Max-Age=600")
-        CookieManager.getInstance().flush()
-        view.evaluateJavascript("localStorage.setItem('$CHECK_KEY', '1')", null)
-    }
-    check(cookiePresent() && localValue(host) == "\"1\"") { "Check data was not stored" }
-}
-
-private fun AppUiVerification.verifyInPageBack(host: Activity) {
-    val view = webView(host)
-    runOnMainSync { view.loadUrl("${SklandWebLogin.START_URL}?tsuki=history") }
-    awaitOfficialPage(host) { "tsuki=history" in it }
-    var back = false
-    runOnMainSync { back = view.canGoBack() }
-    check(back) { "Second page left no history" }
+    check(credText(host) == synthetic) { "Login did not hand the synthetic value to the editor" }
+    click("隐藏 Cred")
+    Thread.sleep(1000)
+    val next = recreate(host)
+    awaitPane(next, "更新账号")
+    check(credText(next).isEmpty()) { "Cred survived editor recreation" }
     shell("input keyevent BACK")
-    awaitOfficialPage(host) { "tsuki=history" !in it }
-    runOnMainSync { back = view.canGoBack() }
-    check(!back && find("网页登录", exact = true) != null) { "System back did not step back inside the page" }
+    hostRunner.settleUi()
 }
 
-private fun AppUiVerification.verifyLoadFailure(host: Activity, folder: File) {
-    val view = webView(host)
-    runOnMainSync { view.loadUrl("https://tsuki-check.invalid/") }
+private fun AppUiVerification.openWebLogin(host: Activity): WebView {
+    click(OPEN)
+    return awaitLogin(host)
+}
+
+private fun AppUiVerification.awaitLogin(host: Activity): WebView {
+    awaitPane(host, "网页登录")
+    var view: WebView? = null
+    framesUntilLong(host) {
+        var ready = false
+        runOnMainSync {
+            host.window.decorView.findWebView()?.let {
+                it.checkOffline()
+                view = it
+                ready = it.url == "about:blank" && it.progress == 100 && !it.canGoBack()
+            }
+        }
+        ready && loginMarker.length() > 0
+    }
+    return checkNotNull(view).also { showDocument(host, it) }
+}
+
+private fun AppUiVerification.showDocument(host: Activity, view: WebView) {
+    runOnMainSync { view.loadFixture() }
+    framesUntilLong(host) {
+        var loaded = false
+        runOnMainSync {
+            view.checkOffline()
+            loaded = view.progress == 100 && view.url == START_URL && view.title == "Offline fixture"
+        }
+        loaded
+    }
+    // Replace the test-only blank page so Back reaches the editor after the first inline document.
+    runOnMainSync { view.clearHistory() }
+    frames(host, 12)
+}
+
+private fun AppUiVerification.verifyInPageBack(host: Activity, view: WebView) {
+    // A distinct inline document makes a real history entry even on WebViews that coalesce script-only changes.
+    runOnMainSync { view.loadFixture(history = true) }
+    fun loaded(url: String, title: String): Boolean {
+        var ready = false
+        runOnMainSync {
+            view.checkOffline()
+            ready = view.progress == 100 && view.url == url && view.title == title
+        }
+        return ready
+    }
+    framesUntilLong(host) { loaded("${START_URL}?tsuki=history", "History fixture") }
+    runOnMainSync { check(view.canGoBack()) { "Second page left no history" } }
+    shell("input keyevent BACK")
+    framesUntilLong(host) { loaded(START_URL, "Offline fixture") }
+    runOnMainSync { check(!view.canGoBack()) { "Back did not return to the first document" } }
+    check(find("网页登录", exact = true) != null)
+}
+
+private fun AppUiVerification.verifyLoadFailure(host: Activity, view: WebView, folder: File) {
+    runOnMainSync {
+        view.checkOffline()
+        view.loadUrl("https://tsuki-check.invalid/")
+    }
     framesUntilLong(host) { find("重试", exact = true) != null }
     capture(folder, "web-login-failure")
     click("重试")
+    frames(host)
     framesUntilLong(host) { find("网页加载失败，请检查网络", exact = true) != null }
-    runOnMainSync { view.loadUrl(SklandWebLogin.START_URL) }
-    awaitOfficialPage(host)
+    showDocument(host, view)
     framesUntilLong(host) { find("重试", exact = true) == null }
 }
 
 private fun AppUiVerification.recreate(host: Activity): Activity {
     runOnMainSync { host.recreate() }
-    val deadline = android.os.SystemClock.uptimeMillis() + 10_000
-    while (hostRunner.uiActivity === host && android.os.SystemClock.uptimeMillis() < deadline) Thread.sleep(100)
+    val deadline = SystemClock.uptimeMillis() + 10_000
+    while (hostRunner.uiActivity === host && SystemClock.uptimeMillis() < deadline) Thread.sleep(100)
     val next = checkNotNull(hostRunner.uiActivity?.takeIf { it !== host }) { "Activity was not recreated" }
     hostRunner.settleUi()
     return next
 }
 
-private fun AppUiVerification.awaitPane(host: Activity, title: String) {
+private fun AppUiVerification.awaitPane(host: Activity, title: String, settle: Boolean = true) {
     framesUntilLong(host) {
         var ready = false
         runOnMainSync {
@@ -176,69 +240,25 @@ private fun AppUiVerification.awaitPane(host: Activity, title: String) {
         }
         ready
     }
-    hostRunner.settleAccessibility()
+    if (settle) hostRunner.settleAccessibility()
 }
 
-private fun AppUiVerification.awaitOfficialPage(host: Activity, url: (String) -> Boolean = { true }) =
-    framesUntilLong(host, 30_000) {
-        var loaded = false
-        runOnMainSync {
-            val view = host.window.decorView.findWebView()
-            val current = view?.url.orEmpty()
-            loaded = view != null && view.progress == 100 && current.startsWith(SklandWebLogin.START_URL) && url(current)
-        }
-        loaded
+private fun AppUiVerification.framesUntilLong(host: Activity, condition: () -> Boolean) {
+    val deadline = SystemClock.uptimeMillis() + 15_000
+    while (!condition()) {
+        check(SystemClock.uptimeMillis() < deadline) { "UI did not reach the requested state" }
+        frames(host, 6)
     }
-
-private fun AppUiVerification.awaitWiped() {
-    val deadline = android.os.SystemClock.uptimeMillis() + 5000
-    while ((cookiePresent() || markerExists()) && android.os.SystemClock.uptimeMillis() < deadline) Thread.sleep(200)
-    check(!cookiePresent() && !markerExists()) { "Leaving the login page did not wipe its data" }
-}
-
-private fun AppUiVerification.framesUntilLong(host: Activity, millis: Long = 10_000, condition: () -> Boolean) {
-    val deadline = android.os.SystemClock.uptimeMillis() + millis
-    while (!condition() && android.os.SystemClock.uptimeMillis() < deadline) frames(host, 12)
-    check(condition()) { "UI did not reach the requested state" }
 }
 
 private fun AppUiVerification.credText(host: Activity): String {
     var text = ""
     runOnMainSync {
-        val field = host.semanticsNodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "account-cred" }
+        val field = host.semanticsNodes().single { it.tag == "account-cred" }
         text = field.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
     }
     return text
 }
-
-private fun AppUiVerification.webView(host: Activity): WebView {
-    var view: WebView? = null
-    runOnMainSync { view = host.window.decorView.findWebView() }
-    return checkNotNull(view) { "Login WebView missing" }
-}
-
-// The page's own storage as JSON: "\"1\"" for the check value, "null" when the storage was wiped.
-private fun AppUiVerification.localValue(host: Activity): String {
-    val view = webView(host)
-    val done = CountDownLatch(1)
-    var value = ""
-    runOnMainSync {
-        view.evaluateJavascript("localStorage.getItem('$CHECK_KEY')") {
-            value = it
-            done.countDown()
-        }
-    }
-    check(done.await(5, TimeUnit.SECONDS)) { "Page storage did not answer" }
-    return value
-}
-
-private fun AppUiVerification.cookiePresent(): Boolean {
-    var cookies = ""
-    runOnMainSync { cookies = CookieManager.getInstance().getCookie(SklandWebLogin.START_URL).orEmpty() }
-    return CHECK_KEY in cookies
-}
-
-private fun AppUiVerification.markerExists() = File(targetContext.noBackupFilesDir, "web-login-dirty").exists()
 
 private fun View.findWebView(): WebView? =
     this as? WebView ?: (this as? ViewGroup)?.children?.firstNotNullOfOrNull { it.findWebView() }

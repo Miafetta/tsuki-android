@@ -11,6 +11,8 @@ class WidgetRenderInstrumentation : Instrumentation() {
     val uiActivityCreated = java.util.concurrent.CountDownLatch(1)
     @Volatile var uiActivity: cafe.miafetta.tsuki.MainActivity? = null
     internal val fixtures = UiTestEnvironment(this)
+    internal var webLoginProof: String? = null
+        private set
     var uiContentOnCreate: ((cafe.miafetta.tsuki.MainActivity) -> Unit)? = null
     override fun callActivityOnCreate(activity: Activity, state: Bundle?) {
         fixtures.install(activity, redesignV4)
@@ -26,6 +28,7 @@ class WidgetRenderInstrumentation : Instrumentation() {
     private var redesignV4: String? = null
     private var lifecycle = false
     override fun onCreate(arguments: Bundle?) {
+        webLoginProof = arguments?.getString("webLoginProof")
         appUi = arguments?.getString("appUi") == "true"
         redesignV4 = arguments?.getString("redesignV4")
         lifecycle = arguments?.getString("lifecycle") == "true"

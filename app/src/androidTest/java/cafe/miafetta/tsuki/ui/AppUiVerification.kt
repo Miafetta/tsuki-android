@@ -63,6 +63,7 @@ class AppUiVerification(internal val runner: Instrumentation) {
     fun run(redesignV4: String? = null): Pair<Boolean, String> {
         val folder = File(targetContext.getExternalFilesDir(null), "ui-tests-native").apply { mkdirs() }
         try {
+            if (redesignV4 == "web-login-after-kill") requireKilledSession()
             uiAutomation.shell("am start -n cafe.miafetta.tsuki/.MainActivity -f 0x10008000")
             check(hostRunner.uiActivityCreated.await(10, TimeUnit.SECONDS)) { "MainActivity did not start" }
             val host = checkNotNull(hostRunner.uiActivity)
@@ -104,9 +105,9 @@ class AppUiVerification(internal val runner: Instrumentation) {
         "page-swipe" -> PageSwipeVerification(hostRunner, host).run()
         // Read-only: in-memory AppState, every reminder write refused; see RemindersVerification.kt.
         "reminders" -> hostRunner.fixtures.reminders.run()
-        // Loads the official start page (no sign-in); see WebLoginVerification.kt.
+        // Offline inline documents only, with a test account. See WebLoginVerification.kt.
         "web-login" -> verifyWebLogin(host, File(folder.parentFile, "web-login").apply { mkdirs() })
-        "web-login-kill" -> killDuringWebLogin(host, File(folder.parentFile, "web-login").apply { mkdirs() })
+        "web-login-kill" -> killDuringWebLogin(host)
         "web-login-after-kill" -> verifyWipedAfterKill()
         "errors-before", "errors" -> {
             verifyErrorMessages(host, folder)

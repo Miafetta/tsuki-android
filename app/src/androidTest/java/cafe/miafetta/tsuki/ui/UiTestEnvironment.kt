@@ -19,15 +19,17 @@ import cafe.miafetta.tsuki.ui.state.UiNotifier
 import cafe.miafetta.tsuki.ui.state.UiPreferences
 import cafe.miafetta.tsuki.widget.WidgetRenderInstrumentation
 import cafe.miafetta.tsuki.widgetConfigId
+import java.util.concurrent.atomic.AtomicInteger
 
 // Install before onCreate: the first composition starts reads immediately. Recreated activities keep their ViewModel.
 internal class UiTestEnvironment(private val runner: WidgetRenderInstrumentation) {
     lateinit var session: SessionRestoreVerification
     lateinit var reminders: RemindersVerification
+    val accountRequests = AtomicInteger()
 
     fun install(activity: Activity, scenario: String?) {
         if (activity !is ComponentActivity) return
-        if (activity is MainActivity) activity.skipPinCleanupForTest = true
+        if (activity is MainActivity) activity.offlineUiFixture = true
         else if (activity !is WidgetConfigActivity) return
         val model = ViewModelProvider(activity, viewModelFactory {
             initializer {
@@ -63,6 +65,9 @@ internal class UiTestEnvironment(private val runner: WidgetRenderInstrumentation
     }
 
     private fun offlineState(host: Activity) = AppState(host.applicationContext, UiNotifier {}) { method, _ ->
+        if (method in listOf(Storage.PLATFORM_NAME, Storage.LOGIN, Storage.REVERIFY, Storage.LOGOUT, Storage.RESET_ACCOUNTS)) {
+            accountRequests.incrementAndGet()
+        }
         Bundle().apply {
             when (method) {
                 Storage.OVERVIEW -> putString(Storage.JSON, OVERVIEW)
