@@ -169,7 +169,7 @@ private fun ConfigEditorSingle(activity: Activity, roles: List<UiRole>, current:
         ?: overviewPreview?.takeIf { current == null && it.first == role?.key }?.second
     val header = if (isNewWidget(current, widgetId))
         WidgetSheetHeader.New(game, widgetName(game), widgetDescription(game)) else WidgetSheetHeader.Edit
-    // A placed instance keeps its provider's material, so a new palette only shows once the widget is placed again.
+    // Saving redraws the palette. Only the host material stays tied to the placed instance's provider.
     val chosenProvider = StatusWidgetProvider.providerClass(widgetFeature(game), WidgetTheme.valueOf(palette))
     val replaceHint = hostProvider != null && hostProvider.className != chosenProvider.name
     val tools = showTools && role?.provider == FakeArknightsAdapter.ID && BuildConfig.DEBUG
@@ -196,7 +196,7 @@ private fun ConfigSettings(roles: List<UiRole>, role: UiRole, onRole: (UiRole) -
         selectedIndex = widgetThemes.indexOfFirst { it.first == palette }.coerceAtLeast(0),
         enabled = !busy, onSelectedIndexChange = { onPalette(widgetThemes[it].first) })
     // Lined up with the rows' text and the main button.
-    if (replaceHint) MutedText("已添加到桌面的小部件不能直接切换浅色与深色。更换配色后，请在桌面移除此小部件并重新添加。",
+    if (replaceHint) MutedText("配色会保存并重绘。若要更换桌面底板材质，请移除小部件后重新添加。",
         modifier = Modifier.padding(start = WidgetSheetInset, end = WidgetSheetInset, top = HintGap))
     if (failure != null) Row(Modifier.padding(horizontal = WidgetSheetInset, vertical = HintGap),
         verticalAlignment = Alignment.CenterVertically) {
