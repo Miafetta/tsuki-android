@@ -1,217 +1,214 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
-Builds, signs and installs the Debug and AndroidTest packages, runs device scenarios and writes one log per scenario.
+Runs the Tsuki instrumentation suite on one dedicated test device and writes a checked summary.
 
 .DESCRIPTION
-Scenario names map to instrumentation arguments read by WidgetRenderInstrumentation.onCreate and AppUiVerification.run.
-A custom scenario may be given as key=value. The script never uninstalls, clears data, changes system settings or
-saves accounts or widget configuration. Use -WhatIf to print the commands without touching the device.
-Keep the device unlocked with the screen on: a locked screen stalls the instrumentation until the timeout.
-
-.PARAMETER Serial
-adb serial of the target device; required when more than one device is connected.
+Use -WhatIf to inspect the plan without accessing a device or creating files. The default installation uses
+the maintainer's local signing chain. -SkipInstall reuses installed packages and does not isolate existing data.
+Only explicitly requested widget-editor-save and widget-editor-change may save an existing binding.
+Run web-login-kill immediately followed by web-login-after-kill. Keep the device unlocked and the screen on.
 
 .PARAMETER Scenarios
-Scenario names from the catalog below, or custom key=value pairs passed to the instrumentation.
-
-.PARAMETER SkipInstall
-Run against the Debug and AndroidTest packages that are already installed.
+Catalog names or their exact instrumentation equivalents (for example redesignV4=reminders).
 
 .PARAMETER RestoreRelease
-Path of a signed release APK to reinstall after the run, for example build/verification/v1/Tsuki-<version>-release.apk.
-
-.PARAMETER PullArtifacts
-Copy the screenshots, recordings and logs the scenarios write on the device during this run into the output directory.
-Files left by earlier runs stay on the device.
+Signed APK to reinstall and verify on the same device, even if a later test step fails.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$Serial,
-    [string[]]$Scenarios = @('render', 'appUi', 'lifecycle', 'read-lifecycle', 'session-restore', 'widget-editor',
-        'widget-navigation', 'top-refresh', 'errors', 'menu', 'dock', 'widget-tabs', 'page-swipe', 'reminders'),
-    [string]$OutputDirectory,
+    [ValidateNotNullOrEmpty()][string]$Serial,
+    [ValidateNotNullOrEmpty()][string[]]$Scenarios = @('render', 'appUi', 'lifecycle', 'read-lifecycle',
+        'session-restore', 'widget-editor', 'widget-navigation', 'top-refresh', 'errors', 'menu', 'dock',
+        'widget-tabs', 'page-swipe', 'reminders'),
+    [ValidateNotNullOrEmpty()][string]$OutputDirectory,
     [switch]$SkipInstall,
-    [string]$RestoreRelease,
+    [ValidateNotNullOrEmpty()][string]$RestoreRelease,
     [switch]$PullArtifacts,
-    [int]$TimeoutMinutes = 30
+    [ValidateRange(1,1440)][int]$TimeoutMinutes = 30
 )
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+. (Join-Path $PSScriptRoot 'DeviceTestTools.ps1')
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $package = 'cafe.miafetta.tsuki'
 $runner = "$package.test/$package.widget.WidgetRenderInstrumentation"
-if (!$OutputDirectory) { $OutputDirectory = Join-Path $projectRoot "build/verification/device-$(Get-Date -Format 'yyyyMMdd-HHmm')" }
+$serialPattern = '\A[A-Za-z0-9\[][A-Za-z0-9_.:\[\]-]{0,254}\z'
+if ($Serial -and $Serial -cnotmatch $serialPattern) { throw 'Invalid device serial' }
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $projectRoot "build/verification/device-$(Get-Date -Format yyyyMMdd-HHmmss-fff)" }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory, (Get-Location).Path)
-$adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'
-if (!(Test-Path -LiteralPath $adb -PathType Leaf)) { $adb = (Get-Command adb -ErrorAction Stop).Source }
-$adbPrefix = if ($Serial) { @('-s', $Serial) } else { @() }
+if ($RestoreRelease) { $RestoreRelease = [IO.Path]::GetFullPath($RestoreRelease, (Get-Location).Path) }
 
-# Arguments are key/value pairs passed with am instrument -e; 'render' runs the default RemoteViews render cases.
-$catalog = [ordered]@{
-    'render' = @()
-    'appUi' = @('appUi', 'true')
-    'lifecycle' = @('lifecycle', 'true')
-}
-# widget-editor-save and widget-editor-change are opt-in: they save an existing desktop instance. The change scenario edits the
-# palette and role, then restores the original configuration and verifies it.
-# web-login* are opt-in: they load the official start page without signing in. web-login-kill ends by killing the app
-# process with the login page open, so its instrumentation reports a crash; run web-login-after-kill right after it.
-# reminders is read-only: it opens the reminder settings over in-memory samples and refuses every reminder write.
+$catalog = [ordered]@{ render = @(); appUi = @('appUi','true'); lifecycle = @('lifecycle','true') }
 foreach ($name in @('read-lifecycle', 'session-restore', 'widget-editor', 'widget-editor-save', 'widget-editor-change',
-    'widget-navigation', 'top-refresh', 'errors', 'menu', 'page-swipe', 'dock', 'widget-tabs', 'reminders', 'web-login',
-    'web-login-kill', 'web-login-after-kill')) {
+    'widget-navigation', 'top-refresh', 'errors', 'errors-before', 'menu', 'page-swipe', 'dock', 'widget-tabs', 'reminders',
+    'web-login', 'web-login-kill', 'web-login-after-kill')) {
     $catalog[$name] = @('redesignV4', $name)
 }
-
-function Invoke-Adb([string[]]$Arguments) {
-    $output = & $adb @adbPrefix @Arguments 2>&1 | ForEach-Object { "$_" }
-    [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output -join "`n") }
+$seen = [Collections.Generic.HashSet[string]]::new()
+$plan = @(foreach ($inputName in $Scenarios) {
+    $name = $catalog.Keys | Where-Object { $_ -ceq $inputName -or ($catalog[$_] -join '=') -ceq $inputName }
+    if (!$name -or !$inputName) { throw 'Unknown scenario or unsupported instrumentation arguments' }
+    $key = if ($name -ceq 'errors-before') { 'errors' } else { $name }
+    if (!$seen.Add($key)) { throw "Duplicate scenario: $name" }
+    $name
+})
+if (!$plan.Count) { throw 'Select at least one scenario' }
+$kill = [array]::IndexOf($plan, 'web-login-kill')
+$after = [array]::IndexOf($plan, 'web-login-after-kill')
+if (($kill -ge 0 -or $after -ge 0) -and ($kill -lt 0 -or $after -ne $kill + 1)) {
+    throw 'web-login-kill must be followed immediately by web-login-after-kill'
 }
 
-function Get-ScenarioArguments([string]$Name) {
-    if ($catalog.Contains($Name)) { return , $catalog[$Name] }
-    if ($Name -match '^([A-Za-z][A-Za-z0-9]*)=(.+)$') { return , @($Matches[1], $Matches[2]) }
-    throw "Unknown scenario: $Name"
-}
-
-function Read-Instrumentation([string]$Text) {
-    $results = [ordered]@{}
-    $code = $null
-    $key = $null
-    foreach ($line in $Text -split "`r?`n") {
-        if ($line -match '^INSTRUMENTATION_RESULT: ([^=]+)=(.*)$') {
-            $key = $Matches[1]
-            $results[$key] = $Matches[2]
-        } elseif ($line -match '^INSTRUMENTATION_CODE: (-?\d+)') {
-            $code = [int]$Matches[1]
-            $key = $null
-        } elseif ($line -match '^INSTRUMENTATION_') {
-            $key = $null
-        } elseif ($key) {
-            $results[$key] += "`n$line"
-        }
-    }
-    [pscustomobject]@{ Code = $code; Results = $results }
-}
-
-function Get-InstrumentArguments([string[]]$Pairs) {
+function Get-InstrumentArguments([string]$Name, [string]$Proof) {
     $arguments = @('shell', 'am', 'instrument', '-w', '-r')
-    for ($index = 0; $index -lt $Pairs.Count; $index += 2) { $arguments += @('-e', $Pairs[$index], $Pairs[$index + 1]) }
-    $arguments + $runner
+    if ($catalog[$Name].Count) { $arguments += @('-e') + $catalog[$Name] }
+    if ($Name -eq 'web-login-after-kill') { $arguments += @('-e','webLoginProof',$Proof) }
+    return $arguments + $runner
 }
 
-function Invoke-Scenario([string]$Name, [string[]]$Pairs) {
-    $arguments = Get-InstrumentArguments $Pairs
-    $log = Join-Path $OutputDirectory "$Name.log"
-    $start = [Diagnostics.ProcessStartInfo]::new($adb)
-    foreach ($argument in @($adbPrefix + $arguments)) { $start.ArgumentList.Add($argument) }
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    $start.StandardOutputEncoding = [Text.Encoding]::UTF8
-    $start.StandardErrorEncoding = [Text.Encoding]::UTF8
-    $start.UseShellExecute = $false
-    $watch = [Diagnostics.Stopwatch]::StartNew()
-    $process = [Diagnostics.Process]::Start($start)
-    $stdout = $process.StandardOutput.ReadToEndAsync()
-    $stderr = $process.StandardError.ReadToEndAsync()
-    $finished = $process.WaitForExit($TimeoutMinutes * 60000)
-    if (!$finished) { $process.Kill() }
-    $process.WaitForExit()
-    $text = $stdout.Result + $stderr.Result
-    Set-Content -LiteralPath $log -Encoding utf8 -Value "> adb $(($adbPrefix + $arguments) -join ' ')`n`n$text"
-    $parsed = Read-Instrumentation $text
-    $values = $parsed.Results
-    $detail = @($values['failure'], $values['result'], $values['stream'], $values['shortMsg']) |
-        Where-Object { $_ } | Select-Object -First 1
-    $status = if (!$finished) { 'FAIL' }
-        elseif ($Name -like 'widget-editor*' -and "$detail" -match 'Requires an existing (configured )?widget') { 'SKIP' }
-        elseif ($Name -eq 'web-login-kill' -and $text -match 'Process crashed' -and !$values.Contains('failure')) { 'PASS' }
-        elseif ($parsed.Code -eq -1 -and !$values.Contains('failure') -and
-            ($values.Contains('result') -or "$($values['stream'])" -match '^PASS')) { 'PASS' }
-        else { 'FAIL' }
-    $reason = if (!$finished) { "Timed out after $TimeoutMinutes minutes" }
-        elseif ($status -eq 'SKIP') { 'No placed Tsuki widget instance' }
-        elseif ($detail) { ("$detail" -split "`n")[0].Trim() }
-        else { "INSTRUMENTATION_CODE=$($parsed.Code)" }
-    [pscustomobject]@{ Scenario = $Name; Status = $status; Seconds = [int]$watch.Elapsed.TotalSeconds; Reason = $reason }
-}
+# A single approval covers the whole plan, including mandatory cleanup. WhatIf never starts a tool.
+$preview = @("Output: $OutputDirectory", 'adb devices; select one online device and check get-state')
+if (!$SkipInstall) { $preview += 'Gradle Debug build; Sign-Debug.ps1 debug and test; adb install -r' }
+else { $preview += 'SkipInstall: reuse existing packages and data without isolation' }
+if ($PullArtifacts) { $preview += 'adb shell touch unique marker' }
+foreach ($name in $plan) { $preview += "adb $((Get-InstrumentArguments $name '<kill-proof>') -join ' ')" }
+if ($PullArtifacts) { $preview += 'adb shell find; adb pull; remove marker' }
+if ($RestoreRelease) { $preview += "aapt preflight, restore and verify $RestoreRelease via adb install -r and dumpsys" }
+if (!$PSCmdlet.ShouldProcess("test device $Serial", ($preview -join [Environment]::NewLine))) { return }
 
-if ($PSCmdlet.ShouldProcess($OutputDirectory, 'Create output directory')) {
-    New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-}
-$plan = foreach ($name in $Scenarios) { [pscustomobject]@{ Name = $name; Pairs = (Get-ScenarioArguments $name) } }
-if ($RestoreRelease) {
-    if (!(Test-Path -LiteralPath $RestoreRelease -PathType Leaf)) { throw "Missing release APK: $RestoreRelease" }
-    $RestoreRelease = (Resolve-Path -LiteralPath $RestoreRelease).Path
-}
-if ($PSCmdlet.ShouldProcess('device', 'Check adb connection')) {
-    $state = Invoke-Adb @('get-state')
-    if ($state.Code -ne 0 -or $state.Text.Trim() -ne 'device') { throw "No authorized device: $($state.Text)" }
-}
-if (!$SkipInstall) {
-    if ($PSCmdlet.ShouldProcess('app', 'gradlew :app:assembleDebug :app:assembleDebugAndroidTest')) {
-        & (Join-Path $projectRoot 'gradlew.bat') -p $projectRoot :app:assembleDebug :app:assembleDebugAndroidTest *>&1 |
-            Set-Content -LiteralPath (Join-Path $OutputDirectory 'build.log') -Encoding utf8
-        if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed; see build.log' }
-    }
-    foreach ($kind in @('debug', 'test')) {
-        $apk = Join-Path $OutputDirectory "Tsuki-$kind.apk"
-        if ($PSCmdlet.ShouldProcess($apk, "Sign-Debug.ps1 -Kind $kind")) {
-            & (Join-Path $PSScriptRoot 'Sign-Debug.ps1') -Kind $kind -OutputDirectory $OutputDirectory
-        }
-        if ($PSCmdlet.ShouldProcess($apk, 'adb install -r')) {
-            $install = Invoke-Adb @('install', '-r', $apk)
-            if ($install.Code -ne 0 -or $install.Text -notmatch 'Success') { throw "Install failed for ${kind}: $($install.Text)" }
-        }
+# A fresh directory prevents stale signed packages, summaries or links under device-files from being reused.
+if (Test-Path -LiteralPath $OutputDirectory) {
+    $directory = Get-Item -LiteralPath $OutputDirectory -Force
+    if (!$directory.PSIsContainer -or $directory.LinkType -or (Get-ChildItem -LiteralPath $OutputDirectory -Force)) {
+        throw 'Use a new or empty output directory'
     }
 }
+$null = [IO.Directory]::CreateDirectory($OutputDirectory)
 $artifactRoot = "/sdcard/Android/data/$package/files"
-$runMarker = '/data/local/tmp/tsuki-device-tests.marker'
-if ($PullArtifacts -and $PSCmdlet.ShouldProcess($runMarker, 'Mark the run start for artifact selection')) {
-    Invoke-Adb @('shell', "touch $runMarker") | Out-Null
+$runMarker = "/data/local/tmp/tsuki-$([guid]::NewGuid().ToString('N')).marker"
+$adbPrefix = @()
+$rows = [ordered]@{}
+$steps = @()
+if ($RestoreRelease) { $steps += 'preflight' }
+$steps += 'device'
+if (!$SkipInstall) { $steps += @('build','debug-install','test-install') }
+if ($PullArtifacts) { $steps += 'marker' }
+$steps += $plan
+if ($PullArtifacts) { $steps += @('pull','cleanup') }
+if ($RestoreRelease) { $steps += 'restore' }
+foreach ($step in $steps) {
+    $rows[$step] = [pscustomobject]@{ Scenario = $step; Status = 'NOT RUN'; Seconds = 0; Reason = 'Prerequisite not completed' }
 }
-$summary = foreach ($entry in $plan) {
-    if ($PSCmdlet.ShouldProcess($entry.Name, "adb $((Get-InstrumentArguments $entry.Pairs) -join ' ')")) {
-        $result = Invoke-Scenario $entry.Name $entry.Pairs
-        Write-Host ("{0,-18} {1} {2}s {3}" -f $result.Scenario, $result.Status, $result.Seconds, $result.Reason)
-        $result
+
+function Invoke-DeviceStep([string]$Step, [scriptblock]$Action) {
+    $row = $rows[$Step]
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $row.Status = 'FAIL'
+    $row.Reason = 'Interrupted'
+    try {
+        & $Action
+        if ($row.Reason -eq 'Interrupted') { $row.Status = 'PASS'; $row.Reason = 'OK' }
+    } catch {
+        $row.Status = 'FAIL'
+        $row.Reason = $_.Exception.Message
+    } finally {
+        $row.Seconds = [int]$clock.Elapsed.TotalSeconds
     }
 }
-if ($PullArtifacts -and $PSCmdlet.ShouldProcess($artifactRoot, 'adb pull files written during this run')) {
-    # Only this run's files: earlier runs may have left captures that are not part of this result.
-    $listing = Invoke-Adb @('shell', "find $artifactRoot -type f -newer $runMarker")
-    $files = $listing.Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$artifactRoot/") }
-    $pullLog = foreach ($file in $files) {
-        $target = Join-Path $OutputDirectory "device-files/$($file.Substring($artifactRoot.Length + 1))"
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        (Invoke-Adb @('pull', '-a', $file, $target)).Text
+
+function Invoke-Scenario([string]$Name) {
+    $entry = $rows[$Name]
+    $arguments = Get-InstrumentArguments $Name $script:proof
+    $result = Invoke-DeviceProcess $adb ($adbPrefix + $arguments) ($TimeoutMinutes * 60000)
+    $text = $result.Text.Trim() -replace '\r\n', ([char]10)
+    $log = Join-Path $OutputDirectory "$Name.log"
+    Set-Content -LiteralPath $log -Encoding utf8 -Value @("> adb $($arguments -join ' ')", $text, $result.Errors)
+    if ($result.TimedOut) { throw "Timed out after $TimeoutMinutes minutes; check for unfinished device work" }
+    if ($result.Code -ne 0 -or $result.Errors.Trim()) { throw "adb instrumentation failed (exit $($result.Code)); see $Name.log" }
+    if ($Name -eq 'web-login-kill') {
+        $expected = '\AINSTRUMENTATION_STATUS: tsukiWebLoginKillReady=([0-9a-f]{32})\nINSTRUMENTATION_STATUS_CODE: 1\n' +
+            'INSTRUMENTATION_RESULT: shortMsg=Process crashed\.\nINSTRUMENTATION_CODE: 0\z'
+        if ($text -cnotmatch $expected) { throw 'Missing kill proof or unexpected termination' }
+        $script:proof = $Matches[1]
+        $entry.Status = 'PENDING'
+        $entry.Reason = 'Waiting for recovery verification'
+        return
     }
-    Invoke-Adb @('shell', "rm -f $runMarker") | Out-Null
-    Set-Content -LiteralPath (Join-Path $OutputDirectory 'pull.log') -Encoding utf8 -Value (@("$($files.Count) file(s)") + $pullLog)
+    $field = if ($Name -eq 'render') { 'stream' } else { 'result' }
+    $expected = "\AINSTRUMENTATION_RESULT: $field=([^\n]+)\n+INSTRUMENTATION_CODE: -1\z"
+    if ($text -cnotmatch $expected) {
+        if ($text -cmatch '(?m)^INSTRUMENTATION_RESULT: failure=([^\n]+)') { throw $Matches[1] }
+        throw "Unexpected instrumentation result; see $Name.log"
+    }
+    $detail = $Matches[1]
+    if ($detail -match 'Process crashed|\bFAIL\b|INSTRUMENTATION_FAILED') { throw "Instrumentation failed; see $Name.log" }
+    # Require the runner's own result markers: another scenario's PASS cannot establish crash recovery.
+    $success = switch ($Name) {
+        'web-login-after-kill' { '^PASS: killed session was present before launch;' }
+        'render' { '^PASS [1-9][0-9]* native render cases$' }
+        'appUi' { '^PASS [1-9][0-9]* native UI cases;' }
+        default { '^PASS: \S' }
+    }
+    if ($detail -cmatch $success) { $entry.Status = 'PASS' }
+    elseif ($Name -in @('widget-editor','widget-editor-change','widget-editor-save') -and $detail -cmatch '^SKIP: \S') {
+        $entry.Status = 'SKIP'
+    } else { throw "No explicit PASS or valid SKIP; see $Name.log" }
+    $entry.Reason = $detail
 }
-if ($RestoreRelease) {
-    if ($PSCmdlet.ShouldProcess($RestoreRelease, 'adb install -r; dumpsys package')) {
-        $install = Invoke-Adb @('install', '-r', $RestoreRelease)
-        if ($install.Code -ne 0 -or $install.Text -notmatch 'Success') { throw "Release restore failed: $($install.Text)" }
-        # Right after an install the package manager can briefly report the package without its block; retry before failing.
-        $block = ''
-        for ($attempt = 1; $attempt -le 5 -and !$block; $attempt++) {
-            if ($attempt -gt 1) { Start-Sleep -Seconds 1 }
-            $dump = (Invoke-Adb @('shell', 'dumpsys', 'package', $package)).Text
-            $block = [regex]::Match($dump, "(?ms)^\s*Package \[$([regex]::Escape($package))\].*?(?=^\s*Package \[|^\S|\z)").Value
+
+$script:proof = $null
+$script:release = $null
+$script:adb = $null
+try {
+    if ($RestoreRelease) { Invoke-DeviceStep 'preflight' { $script:release = Read-RestoreTarget } }
+    if (!$RestoreRelease -or $release) {
+        Invoke-DeviceStep 'device' {
+            $script:adb = Resolve-DeviceTool 'adb'
+            $script:adbPrefix = @('-s', (Select-TestDevice))
         }
-        $flags = ($block -split "`n") -match '^\s*(pkg)?[Ff]lags=\['
-        $version = ($block -split "`n") -match '^\s*version(Code|Name)='
-        Set-Content -LiteralPath (Join-Path $OutputDirectory 'installed-release.txt') -Encoding utf8 -Value (
-            "SHA256 $((Get-FileHash -LiteralPath $RestoreRelease -Algorithm SHA256).Hash)`n$($version -join "`n")`n$($flags -join "`n")")
-        if (!$block -or !$flags -or ($flags -join ' ') -match 'DEBUGGABLE') { throw 'Restored package is missing or still DEBUGGABLE' }
-        Write-Host "Restored release: $(($version | ForEach-Object Trim) -join ' ')"
     }
-}
-if ($summary) {
-    $table = @('| Scenario | Status | Seconds | Reason |', '| --- | --- | --- | --- |') +
-        ($summary | ForEach-Object { "| $($_.Scenario) | $($_.Status) | $($_.Seconds) | $($_.Reason -replace '\|', '/') |" })
+    if ($rows.device.Status -eq 'PASS') {
+        if (!$SkipInstall) {
+            Invoke-DeviceStep 'build' { Invoke-DebugBuild }
+            foreach ($kind in 'debug','test') {
+                if ($rows.Values.Status -contains 'FAIL') { break }
+                Invoke-DeviceStep "$kind-install" { Install-DebugPackage $kind }
+            }
+        }
+        if ($PullArtifacts -and $rows.Values.Status -notcontains 'FAIL') {
+            Invoke-DeviceStep 'marker' { $null = Invoke-Adb @('shell','touch',$runMarker) }
+        }
+        foreach ($name in $plan) {
+            if ($rows.Values.Status -contains 'FAIL') { break }
+            Invoke-DeviceStep $name { Invoke-Scenario $name }
+            Write-Host "$name $($rows[$name].Status) $($rows[$name].Reason)"
+        }
+    }
+} finally {
+    if ($proof) {
+        $killed = $rows['web-login-kill']
+        if ($rows['web-login-after-kill'].Status -eq 'PASS') {
+            $killed.Status = 'PASS'
+            $killed.Reason = 'Expected process termination and recovery verified'
+        } else {
+            $killed.Status = 'FAIL'
+            $killed.Reason = 'Process terminated but recovery was not verified'
+        }
+    }
+    if ($PullArtifacts -and $rows.marker.Status -ne 'NOT RUN') {
+        if ($rows.marker.Status -eq 'PASS') { Invoke-DeviceStep 'pull' { Copy-TestArtifacts } }
+        Invoke-DeviceStep 'cleanup' { $null = Invoke-Adb @('shell','rm','-f',$runMarker) }
+    }
+    if ($release -and $rows.device.Status -eq 'PASS') {
+        Invoke-DeviceStep 'restore' { Restore-TestRelease }
+    }
+    $table = @('| Scenario | Status | Seconds | Reason |', '| --- | --- | --- | --- |')
+    foreach ($row in $rows.Values) {
+        $reason = $row.Reason -replace '[\r\n|]', ' '
+        $table += "| $($row.Scenario) | $($row.Status) | $($row.Seconds) | $reason |"
+    }
     Set-Content -LiteralPath (Join-Path $OutputDirectory 'summary.md') -Encoding utf8 -Value $table
-    Write-Host ($summary | Format-Table -AutoSize -Wrap | Out-String)
-    if ($summary.Status -contains 'FAIL') { exit 1 }
+    Write-Host ($rows.Values | Format-Table -AutoSize -Wrap | Out-String)
 }
+if ($rows.Values.Status -contains 'FAIL' -or $rows.Values.Status -contains 'NOT RUN') { exit 1 }
+exit 0
