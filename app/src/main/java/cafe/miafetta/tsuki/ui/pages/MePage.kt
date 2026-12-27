@@ -3,6 +3,7 @@ package cafe.miafetta.tsuki.ui.pages
 import cafe.miafetta.tsuki.ui.theme.AppLogo
 import cafe.miafetta.tsuki.ui.theme.Branding
 import cafe.miafetta.tsuki.ui.components.AccountRow
+import cafe.miafetta.tsuki.ui.components.accountTitle
 import cafe.miafetta.tsuki.ui.components.EmptyCard
 import cafe.miafetta.tsuki.ui.components.PageListSpacing
 import cafe.miafetta.tsuki.ui.state.UiAccount
@@ -39,7 +40,7 @@ internal fun LazyListScope.mePage(accounts: List<UiAccount>, widgets: List<UiWid
     item("accounts-heading") { TsukiSmallTitle("${Branding.PLATFORM}账号", first = true, spacingBelow = PageListSpacing) }
     if (accounts.isEmpty()) item("no-accounts") { EmptyCard("还没有${Branding.PLATFORM}账号", "添加账号", onClick = onAdd) }
     accounts.forEach { account -> item("account:${account.id}") {
-        AccountCard(account, widgets, busy, { onUpdate(account) }, { onDelete(account) }, authRoleKeys)
+        AccountCard(account, widgets, busy, { onUpdate(account) }, { onDelete(account) }, authRoleKeys, accountTitle(account, accounts))
     } }
     item("appearance") { Column {
         TsukiSmallTitle("外观", Modifier.testTag("section-title:appearance"), spacingAbove = PageListSpacing)
@@ -74,10 +75,10 @@ internal fun LazyListScope.mePage(accounts: List<UiAccount>, widgets: List<UiWid
 
 @Composable
 internal fun AccountCard(account: UiAccount, widgets: List<UiWidget>, busy: Boolean, onUpdate: () -> Unit,
-    onDelete: () -> Unit, authRoleKeys: Set<String> = emptySet()) {
+    onDelete: () -> Unit, authRoleKeys: Set<String> = emptySet(), title: String = accountTitle(account)) {
     Card(Modifier.fillMaxWidth().testTag("account-card:${account.id}")) {
-        AccountRow(account, "${account.roles.size} 个角色", endActions = {
-            TsukiIconMenu(MiuixIcons.More, "账号菜单",
+        AccountRow(title, "${account.roles.size} 个角色", endActions = {
+            TsukiIconMenu(MiuixIcons.More, if (title == accountTitle(account)) "账号菜单" else "$title，账号菜单",
                 listOf(DropdownItem("更新 Cred", onClick = onUpdate), DropdownItem("删除账号", onClick = onDelete)),
                 enabled = !busy, destructiveIndex = 1, dividerBefore = 1)
         })

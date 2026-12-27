@@ -18,7 +18,8 @@ import cafe.miafetta.tsuki.ui.state.AppPage
 import cafe.miafetta.tsuki.ui.state.AppRoute
 import cafe.miafetta.tsuki.ui.state.ConfigSheet
 import cafe.miafetta.tsuki.ui.state.Confirmation
-import cafe.miafetta.tsuki.ui.theme.Branding
+import cafe.miafetta.tsuki.ui.state.accountNameKey
+import cafe.miafetta.tsuki.ui.components.accountTitle
 import top.yukonga.miuix.kmp.nav.core.*
 
 // One preview source for every page and the editor sheet.
@@ -61,8 +62,9 @@ private fun LazyListScope.appMe(controller: AppController, activity: Activity, b
         onUpdate = { addAccount(updating = it) },
         onDelete = { account ->
             val count = state.widgets.count { it.accountId == account.id }
-            val target = if (account.name.isBlank()) "这个${Branding.PLATFORM}账号" else "“${account.name}”"
-            val title = if (account.name.isBlank()) "删除这个${Branding.PLATFORM}账号？" else "删除“${account.name}”？"
+            val name = accountTitle(account, state.accounts)
+            val target = if (account.name.accountNameKey().isEmpty() && name == accountTitle(account)) "这个$name" else "“$name”"
+            val title = "删除$target？"
             val summary = if (count == 0) {
                 "将删除${target}的 Cred 及 ${account.roles.size} 个角色的数据，之后可以重新添加。"
             } else {

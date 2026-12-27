@@ -171,7 +171,7 @@ private fun AccountCardPreview(@PreviewParameter(ThemeProvider::class) theme: St
 @Preview(name = "AccountRow", widthDp = 360, showBackground = true)
 @Composable
 private fun AccountRowPreview(@PreviewParameter(ThemeProvider::class) theme: String) {
-    TsukiAppTheme(theme) { Card { AccountRow(UiAccount("sample", "森空岛主账号", listOf(role)), "已开启 2 项提醒", onClick = {}) } }
+    TsukiAppTheme(theme) { Card { AccountRow("森空岛主账号", "已开启 2 项提醒", onClick = {}) } }
 }
 
 // The threshold slider of the reminder pages: the value being chosen on the left, the end of the track on the right.

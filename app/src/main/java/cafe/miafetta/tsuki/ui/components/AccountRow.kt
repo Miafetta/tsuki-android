@@ -1,6 +1,7 @@
 package cafe.miafetta.tsuki.ui.components
 
 import cafe.miafetta.tsuki.ui.state.UiAccount
+import cafe.miafetta.tsuki.ui.state.accountNameKey
 import cafe.miafetta.tsuki.ui.theme.AppLogo
 import cafe.miafetta.tsuki.ui.theme.Branding
 
@@ -19,17 +20,26 @@ private const val LogoSize = 40
  * account's page through [onClick], which adds the arrow of ArrowPreference.
  */
 @Composable
-internal fun AccountRow(account: UiAccount, summary: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
+internal fun AccountRow(title: String, summary: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
     endActions: @Composable (RowScope.() -> Unit)? = null) {
     val logo: @Composable () -> Unit = { AppLogo(platform = true, size = LogoSize) }
     if (onClick == null) {
-        BasicComponent(modifier, title = accountTitle(account), summary = summary, startAction = logo, endActions = endActions)
+        BasicComponent(modifier, title = title, summary = summary, startAction = logo, endActions = endActions)
     } else {
-        ArrowPreference(accountTitle(account), modifier, summary = summary, startAction = logo, endActions = endActions ?: {},
+        ArrowPreference(title, modifier, summary = summary, startAction = logo, endActions = endActions ?: {},
             onClick = onClick)
     }
 }
 
 // The name an account goes by wherever it is shown. The name is the user's optional alias; an unnamed account is
 // labelled by its platform, never by one of its roles.
-internal fun accountTitle(account: UiAccount) = account.name.ifBlank { "${Branding.PLATFORM}账号" }
+internal fun accountTitle(account: UiAccount) =
+    if (account.name.accountNameKey().isEmpty()) "${Branding.PLATFORM}账号" else account.name
+
+// Number the entire list on a collision: an alias can itself look like a numbered title.
+internal fun accountTitle(account: UiAccount, accounts: List<UiAccount>): String {
+    val title = accountTitle(account)
+    if (accounts.distinctBy { accountTitle(it).accountNameKey() }.size == accounts.size) return title
+    val index = accounts.indexOfFirst { it.id == account.id }
+    return if (index < 0) title else "${index + 1} · $title"
+}

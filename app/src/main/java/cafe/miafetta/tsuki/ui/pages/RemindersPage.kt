@@ -1,6 +1,7 @@
 package cafe.miafetta.tsuki.ui.pages
 
 import cafe.miafetta.tsuki.ui.components.AccountRow
+import cafe.miafetta.tsuki.ui.components.accountTitle
 import cafe.miafetta.tsuki.ui.components.EmptyCard
 import cafe.miafetta.tsuki.ui.components.TsukiSmallTitle
 import cafe.miafetta.tsuki.ui.glass.rememberNavActive
@@ -99,8 +100,8 @@ private fun ReminderAccountList(reminders: UiReminders, accounts: List<UiAccount
     Card(Modifier.fillMaxWidth().testTag("reminder-accounts")) {
         accounts.forEach { account ->
             key(account.id) {
-                AccountRow(account, ReminderAccounts.summary(account, reminders), Modifier.testTag("reminder-account:${account.id}"),
-                    onClick = { onOpen(account) })
+                AccountRow(accountTitle(account, accounts), ReminderAccounts.summary(account, reminders),
+                    Modifier.testTag("reminder-account:${account.id}"), onClick = { onOpen(account) })
             }
         }
     }

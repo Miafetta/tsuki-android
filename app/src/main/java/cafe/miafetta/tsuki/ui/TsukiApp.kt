@@ -56,7 +56,7 @@ internal fun TsukiApp(activity: Activity, initialPage: Int, resumeTick: Int,
                     }, onAddAccount = { addAccount() }) { nav.pop() }
                 } }
                 entry<AppRoute.ReminderAccount> { route -> TsukiNavEntry {
-                    ReminderAccountPage(state.reminders, state.accounts.firstOrNull { it.id == route.accountId }, state.loaded,
+                    ReminderAccountPage(state.reminders, state.accounts, route.accountId, state.loaded,
                         blur, onGone = { if (nav.backStack.lastOrNull() == route) nav.pop() }) { nav.pop() }
                 } }
                 entry<AppRoute.AddAccount> { TsukiNavEntry {
