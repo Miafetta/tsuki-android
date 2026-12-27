@@ -178,7 +178,7 @@ private fun AccountRowPreview(@PreviewParameter(ThemeProvider::class) theme: Str
 @Preview(name = "LabeledSlider", widthDp = 360, showBackground = true)
 @Composable
 private fun LabeledSliderPreview(@PreviewParameter(ThemeProvider::class) theme: String) {
-    TsukiAppTheme(theme) { Card { LabeledSlider(80f, {}, "80%", "100%", valueRange = 1f..100f, steps = 98) } }
+    TsukiAppTheme(theme) { Card { LabeledSlider(80f, {}, "80%", "100%", "测试博士，理智阈值", valueRange = 1f..100f, steps = 98) } }
 }
 
 @Preview(name = "SmallTitle", widthDp = 360, showBackground = true)

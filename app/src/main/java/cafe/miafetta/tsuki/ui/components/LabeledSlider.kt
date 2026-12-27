@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -43,14 +46,18 @@ internal object LabeledSliderDefaults {
  * gap above its slider.
  */
 @Composable
-internal fun LabeledSlider(value: Float, onValueChange: (Float) -> Unit, startLabel: String, endLabel: String,
+internal fun LabeledSlider(value: Float, onValueChange: (Float) -> Unit, startLabel: String, endLabel: String, label: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null,
-    hapticEffect: SliderDefaults.SliderHapticEffect = SliderDefaults.DefaultHapticEffect) {
+    hapticEffect: SliderDefaults.SliderHapticEffect = SliderDefaults.DefaultHapticEffect, description: String = startLabel) {
     val direction = LocalLayoutDirection.current
     val color = if (enabled) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.disabledOnSecondaryVariant
     Column(modifier.fillMaxWidth()) {
-        Slider(value, onValueChange, Modifier.fillMaxWidth().padding(LabeledSliderDefaults.sliderPadding(direction)),
+        Slider(value, onValueChange, Modifier.fillMaxWidth().padding(LabeledSliderDefaults.sliderPadding(direction))
+            .semantics {
+                contentDescription = label
+                stateDescription = description
+            },
             enabled = enabled, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished,
             hapticEffect = hapticEffect)
         Row(Modifier.fillMaxWidth().padding(LabeledSliderDefaults.labelPadding(direction))) {

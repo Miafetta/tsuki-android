@@ -105,6 +105,21 @@ internal object ReminderOptions {
     fun thresholdText(mode: ReminderMode, threshold: Int): String =
         if (mode == ReminderMode.PERCENT) "$threshold%" else "$threshold"
 
+    // A focused control must also convey what an absolute threshold counts.
+    fun thresholdDescription(capability: ReminderCapability, mode: ReminderMode, threshold: Int): String {
+        if (mode != ReminderMode.VALUE) return thresholdText(mode, threshold)
+        return when (capability.metricId) {
+            "arknights.sanity", "endfield.sanity", "endfield.daily_activation" -> "$threshold 点"
+            "arknights.drones" -> "$threshold 架"
+            "arknights.dormitory_rest" -> "$threshold 名干员"
+            "arknights.trading" -> "$threshold 笔订单"
+            "arknights.manufacture" -> "$threshold 件产物"
+            "endfield.weekly_mission" -> "$threshold 分"
+            "endfield.pass_level" -> "$threshold 级"
+            else -> "数值 $threshold"
+        }
+    }
+
     // Each metric's effective limit in the role's latest snapshot, read the way the reminder checks read it. Metrics
     // without a reader yet (or missing from the snapshot) map to null, which the page treats as an unknown limit.
     fun limits(subject: ReminderSubject, snapshot: WidgetSnapshot?, metrics: List<ReminderCapability>): Map<String, Int?> {

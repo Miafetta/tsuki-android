@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.basic.SliderDefaults
 // pause.
 @Composable
 internal fun ThresholdSliderRow(slider: ThresholdSlider, value: Int, enabled: Boolean, modifier: Modifier,
-    onDrag: (Int) -> Unit, onNudge: (Int) -> Unit, onRelease: () -> Unit) {
+    onDrag: (Int) -> Unit, onNudge: (Int) -> Unit, onRelease: () -> Unit, label: String, description: String) {
     var held by remember { mutableStateOf(false) }
     LabeledSlider(value.toFloat(), { position ->
         val next = slider.valueAt(position)
@@ -25,9 +25,9 @@ internal fun ThresholdSliderRow(slider: ThresholdSlider, value: Int, enabled: Bo
             held -> onDrag(next)
             else -> onNudge(next)
         }
-    }, slider.valueLabel(value), slider.endLabel, modifier.watchHeld { held = it }, enabled = enabled,
+    }, slider.valueLabel(value), slider.endLabel, label, modifier.watchHeld { held = it }, enabled = enabled,
         valueRange = slider.range.first.toFloat()..slider.range.last.toFloat(), steps = slider.steps,
-        onValueChangeFinished = onRelease,
+        onValueChangeFinished = onRelease, description = description,
         hapticEffect = if (slider.stepHaptics) SliderDefaults.SliderHapticEffect.Step else SliderDefaults.SliderHapticEffect.Edge)
 }
 

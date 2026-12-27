@@ -5,7 +5,7 @@ import cafe.miafetta.tsuki.ui.state.ReminderOptions
 import cafe.miafetta.tsuki.ui.state.ReminderSettings
 import cafe.miafetta.tsuki.ui.state.ThresholdSlider
 import cafe.miafetta.tsuki.ui.state.ThresholdStepper
-import cafe.miafetta.tsuki.ui.state.UiRole
+import cafe.miafetta.tsuki.ui.state.ReminderRoleOption
 import cafe.miafetta.tsuki.ui.state.reminderSubject
 
 import androidx.compose.animation.AnimatedVisibility
@@ -41,8 +41,9 @@ private data class ShownThreshold(val mode: ReminderMode, val value: Int, val li
 // as the battery saver schedule of Android's settings shows its slider once its condition is chosen, and keeps showing
 // the last threshold while it folds away.
 @Composable
-internal fun ReminderRuleRows(settings: ReminderSettings, role: UiRole, capability: ReminderCapability, active: Boolean,
+internal fun ReminderRuleRows(settings: ReminderSettings, option: ReminderRoleOption, capability: ReminderCapability, active: Boolean,
     modifier: Modifier) {
+    val role = option.role
     val subject = remember(role) { role.reminderSubject() }
     val rule = settings.reminders.rule(subject, capability.metricId)?.takeIf { it.enabled }
     val limit = settings.limit(role, capability.metricId)
@@ -54,7 +55,7 @@ internal fun ReminderRuleRows(settings: ReminderSettings, role: UiRole, capabili
         TsukiDropdownPreference(ReminderOptions.title(capability), choices.map(ReminderOptions::choiceLabel),
             choices.indexOf(rule?.mode), { if (active) settings.choose(role, capability, choices[it]) })
         AnimatedVisibility(threshold != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            (threshold ?: last)?.let { ThresholdRow(settings, role, capability, it, active) }
+            (threshold ?: last)?.let { ThresholdRow(settings, option, capability, it, active) }
         }
     }
 }
@@ -63,10 +64,13 @@ internal fun ReminderRuleRows(settings: ReminderSettings, role: UiRole, capabili
 // value alone when a limit of one leaves a single value. A stored condition the current limit no longer allows keeps
 // its row, disabled (ReminderOptions.adjustable).
 @Composable
-private fun ThresholdRow(settings: ReminderSettings, role: UiRole, capability: ReminderCapability, shown: ShownThreshold,
+private fun ThresholdRow(settings: ReminderSettings, option: ReminderRoleOption, capability: ReminderCapability, shown: ShownThreshold,
     active: Boolean) {
+    val role = option.role
+    val label = "${option.label}，${ReminderOptions.title(capability)}${ReminderOptions.THRESHOLD}"
     val enabled = ReminderOptions.adjustable(capability, shown.mode, shown.limit, shown.value)
     val text = ReminderOptions.thresholdText(shown.mode, shown.value)
+    val description = ReminderOptions.thresholdDescription(capability, shown.mode, shown.value)
     val modifier = Modifier.testTag("reminder-threshold")
     val slider = ThresholdSlider.of(capability, shown.mode, shown.limit)
     val stepper = ThresholdStepper.of(capability, shown.mode, shown.limit)
@@ -74,8 +78,8 @@ private fun ThresholdRow(settings: ReminderSettings, role: UiRole, capability: R
     when {
         slider != null -> ThresholdSliderRow(slider, shown.value, enabled, modifier,
             onDrag = { if (active) settings.drag(role, capability, it) }, onNudge = nudge,
-            onRelease = { settings.release(role, capability) })
-        stepper != null -> ThresholdStepRow(stepper, shown.value, text, enabled, modifier, nudge)
+            onRelease = { settings.release(role, capability) }, label = label, description = description)
+        stepper != null -> ThresholdStepRow(stepper, shown.value, text, enabled, modifier, "$label，当前值 $description", nudge)
         else -> BasicComponent(modifier, title = ReminderOptions.THRESHOLD, enabled = enabled,
             endActions = { ThresholdValue(text, enabled, Modifier.align(Alignment.CenterVertically)) })
     }
@@ -84,19 +88,20 @@ private fun ThresholdRow(settings: ReminderSettings, role: UiRole, capability: R
 // The value, then "−" and "+", each tap one step; a button is disabled at its end of the range.
 @Composable
 private fun ThresholdStepRow(stepper: ThresholdStepper, value: Int, text: String, enabled: Boolean, modifier: Modifier,
-    onStep: (Int) -> Unit) {
+    label: String, onStep: (Int) -> Unit) {
     BasicComponent(modifier, title = ReminderOptions.THRESHOLD, enabled = enabled, endActions = {
         ThresholdValue(text, enabled, Modifier.align(Alignment.CenterVertically))
-        StepButton(false, enabled && stepper.canDecrease(value)) { onStep(stepper.stepped(value, false)) }
-        StepButton(true, enabled && stepper.canIncrease(value)) { onStep(stepper.stepped(value, true)) }
+        StepButton(false, enabled && stepper.canDecrease(value), label) { onStep(stepper.stepped(value, false)) }
+        StepButton(true, enabled && stepper.canIncrease(value), label) { onStep(stepper.stepped(value, true)) }
     })
 }
 
 // "−" or "+". IconButton keeps its icon's color when disabled, so the icon takes the disabled text color itself.
 @Composable
-private fun StepButton(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun StepButton(up: Boolean, enabled: Boolean, label: String, onClick: () -> Unit) {
+    val action = if (up) ReminderOptions.INCREASE else ReminderOptions.DECREASE
     IconButton(onClick, enabled = enabled) {
-        Icon(if (up) MiuixIcons.Add else MiuixIcons.Remove, if (up) ReminderOptions.INCREASE else ReminderOptions.DECREASE,
+        Icon(if (up) MiuixIcons.Add else MiuixIcons.Remove, "$action，$label",
             tint = if (enabled) LocalContentColor.current else MiuixTheme.colorScheme.disabledOnSecondaryVariant)
     }
 }

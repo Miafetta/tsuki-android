@@ -29,7 +29,7 @@ internal fun ReminderMetricRows(settings: ReminderSettings, options: List<Remind
                     key(capability.metricId) {
                         val modifier = Modifier.testTag("reminder-row:${capability.metricId}")
                         if (ReminderOptions.isSwitch(capability)) MetricSwitch(settings, option.role, capability, active, modifier)
-                        else ReminderRuleRows(settings, option.role, capability, active, modifier)
+                        else ReminderRuleRows(settings, option, capability, active, modifier)
                     }
                 }
             }

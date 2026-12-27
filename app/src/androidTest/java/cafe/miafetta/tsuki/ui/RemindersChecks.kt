@@ -98,14 +98,16 @@ internal object RemindersChecks {
         val threshold = thresholds.single()
         val menuAt = inRow.indexOfFirst { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList }
         check(menuAt in 0 until inRow.indexOfFirst { it.id == threshold.id }) { "The slider is not under the menu" }
-        check(threshold.descendants().any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null }) {
-            "Threshold row has no slider"
-        }
+        val slider = threshold.descendants().single { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null }
+        val name = slider.config[SemanticsProperties.ContentDescription].single()
+        check(option.label in name && ReminderOptions.title(capability) in name)
+        check(slider.config[SemanticsProperties.StateDescription] == labels.first())
+        check(slider.config.getOrNull(SemanticsActions.SetProgress) != null)
         check(threshold.texts() == labels) { "Under the slider: ${threshold.texts()}" }
         check(ReminderOptions.THRESHOLD !in page.texts()) { "A 阈值 title is shown beside the slider" }
         val steps = page.descendants().filter { node ->
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                .any { it == ReminderOptions.DECREASE || it == ReminderOptions.INCREASE }
+                .any { it.startsWith(ReminderOptions.DECREASE) || it.startsWith(ReminderOptions.INCREASE) }
         }
         check(steps.isEmpty()) { "Step buttons shown beside a slider" }
         val others = page.descendants().filter { it.tag?.startsWith(ROW) == true && it.id != row.id }

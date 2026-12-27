@@ -15,10 +15,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cafe.miafetta.tsuki.ui.theme.Branding
+import cafe.miafetta.tsuki.ui.theme.widgetThemes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +55,14 @@ internal fun WidgetGalleryItem(previews: WidgetPreviews, target: PreviewTarget, 
     val opening = remember { arrayOfNulls<Job>(1) }
     val currentOnClick by rememberUpdatedState(onClick)
     Column(modifier.testTag("widget-preview:${target.previewId}").fillMaxWidth()
+        .semantics {
+            if (target.game == Branding.GAME_ID) {
+                val theme = if (target.dark) "DARK" else "LIGHT"
+                val palette = widgetThemes.first { it.first == theme }.second
+                contentDescription = "$name，$palette"
+                if (status.isNotEmpty()) stateDescription = status
+            }
+        }
         .pressable(interactions, indication = null, delay = null)
         .clickable(interactions, indication = null, role = Role.Button) {
             // Repeated taps while the preview springs back open the sheet once.

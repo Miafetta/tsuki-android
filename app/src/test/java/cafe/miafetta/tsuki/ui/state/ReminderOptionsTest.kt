@@ -163,6 +163,13 @@ class ReminderOptionsTest {
         assertEquals("1", ReminderOptions.thresholdText(VALUE, 1))
     }
 
+    @Test fun focusedThresholdsReadTheUnitOfEachMetric() {
+        val numeric = SklandGame.entries.flatMap(ReminderOptions::rows).filter { VALUE in it.modes }
+        assertEquals(listOf("80 点", "80 架", "80 名干员", "80 笔订单", "80 件产物", "80 点", "80 点", "80 分", "80 级"),
+            numeric.map { ReminderOptions.thresholdDescription(it, VALUE, 80) })
+        for (metric in numeric) assertEquals("80%", ReminderOptions.thresholdDescription(metric, PERCENT, 80))
+    }
+
     @Test fun limitsComeFromTheSnapshotAndUnreadMetricsAreUnknown() {
         val snapshot = WidgetSnapshot("角色", listOf(WidgetMetric("理智", 120, 135, null, metricId = "arknights.sanity"),
             WidgetMetric("无人机", 50, 170, null, metricId = "arknights.drones")), 1_793_956_830_000L)

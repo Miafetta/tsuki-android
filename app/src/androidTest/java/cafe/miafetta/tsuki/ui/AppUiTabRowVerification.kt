@@ -168,6 +168,13 @@ private fun AppUiVerification.tabRowPress(touch: TabRowTouch, host: MainActivity
     touch.touch(MotionEvent.ACTION_UP, second.center.x, second.center.y)
     framesUntil(host) { catalog.intValue == 1 }
     framesUntil(host) { cards(host).let { it.isNotEmpty() && it.all { tag -> tag.startsWith("widget-preview:catalog:") } } }
+    runOnMainSync {
+        val entries = composeNodes(host).filter { it.tag?.startsWith("widget-preview:catalog:") == true }
+        for ((theme, palette) in cafe.miafetta.tsuki.ui.theme.widgetThemes) {
+            val entry = entries.single { it.tag == "widget-preview:catalog:${role.key}:$theme" }
+            check(entry.config[SemanticsProperties.ContentDescription].any { palette in it })
+        }
+    }
     // A system cancel returns the indicator to the actual selection without committing.
     val first = touch.tab(0)
     touch.touch(MotionEvent.ACTION_DOWN, first.center.x, first.center.y)
