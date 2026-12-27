@@ -14,6 +14,8 @@ import cafe.miafetta.tsuki.ui.semanticsNodes
 import cafe.miafetta.tsuki.ui.shell
 import cafe.miafetta.tsuki.ui.state.AppState
 import cafe.miafetta.tsuki.ui.state.UiRole
+import cafe.miafetta.tsuki.ui.state.gameOf
+import cafe.miafetta.tsuki.ui.state.menuLabel
 import cafe.miafetta.tsuki.ui.tag
 import cafe.miafetta.tsuki.ui.texts
 import cafe.miafetta.tsuki.widget.StatusWidgetProvider
@@ -24,7 +26,7 @@ internal fun widgetEditorChangeVerification(runner: WidgetRenderInstrumentation,
     withConfiguredWidget(runner) { original ->
         val id = original.widgetId
         val results = mutableListOf<String>()
-        val roles = roleChoice(runner, host, original)
+        val choice = roleChoice(runner, host, original)
         val themes = StatusWidgetProvider.themes(original.featureId)
         if (themes.size > 1) {
             val other = themes.single { it != original.theme }
@@ -36,13 +38,13 @@ internal fun widgetEditorChangeVerification(runner: WidgetRenderInstrumentation,
             results += "PASS palette changed and restored"
         } else results += "SKIP palette (Endfield has one palette)"
 
-        if (roles == null) results += "SKIP role (only one role in this game)"
+        if (choice == null) results += "SKIP role (only one role in this game)"
         else {
-            val (current, other) = roles
-            saveChange(runner, host, id, "角色", other.name)
+            val other = choice.other
+            saveChange(runner, host, id, "角色", choice.otherLabel)
             val changed = original.copy(accountId = other.accountId, characterId = other.id)
             check(changed != original && readConfig(runner, id) == changed) { "Role save did not store the selected binding" }
-            saveChange(runner, host, id, "角色", current.name)
+            saveChange(runner, host, id, "角色", choice.originalLabel)
             check(readConfig(runner, id) == original) { "Role was not restored" }
             results += "PASS role changed and restored"
         }
@@ -67,13 +69,13 @@ internal fun editorRoles(runner: WidgetRenderInstrumentation, original: WidgetIn
         result = runCatching {
             val host = checkNotNull(runner.widgetEditorActivity)
             val state = ViewModelProvider(host)[AppState::class.java]
-            val roles = state.roles.filter { it.provider == original.providerId }
-            val selected = checkNotNull(roles.singleOrNull { it.accountId == original.accountId && it.id == original.characterId }) {
-                "Original role is unavailable"
-            }
+            val roles = state.roles.filter { it.game == gameOf(original.providerId) }
+            val selected = checkNotNull(roles.singleOrNull {
+                it.provider == original.providerId && it.accountId == original.accountId && it.id == original.characterId
+            }) { "Original role is unavailable" }
             val nodes = host.semanticsNodes()
             val row = checkNotNull(nodes.singleOrNull { it.tag == "dropdown:角色" }) { "Missing role row" }
-            check(selected.name in row.texts()) { "Role row did not show the original binding" }
+            check(selected.menuLabel(roles) in row.texts()) { "Role row did not show the original binding" }
             val palette = nodes.any { it.tag == "dropdown:配色" }
             check(palette == (StatusWidgetProvider.themes(original.featureId).size > 1)) { "Unexpected palette availability" }
             selected to roles
@@ -82,9 +84,11 @@ internal fun editorRoles(runner: WidgetRenderInstrumentation, original: WidgetIn
     return checkNotNull(result).getOrThrow()
 }
 
+private class RoleChoice(val other: UiRole, val originalLabel: String, val otherLabel: String)
+
 // A missing or unreadable popup is a failure. Only the editor's own list can establish that a role is the sole option.
-private fun roleChoice(runner: WidgetRenderInstrumentation, host: MainActivity, original: WidgetInstanceConfig): Pair<UiRole, UiRole>? {
-    var choice: Pair<UiRole, UiRole>? = null
+private fun roleChoice(runner: WidgetRenderInstrumentation, host: MainActivity, original: WidgetInstanceConfig): RoleChoice? {
+    var choice: RoleChoice? = null
     val result = editorResult(runner, host, original.widgetId) {
         val (selected, roles) = editorRoles(runner, original)
         clickLabel(runner, "角色")
@@ -98,12 +102,15 @@ private fun roleChoice(runner: WidgetRenderInstrumentation, host: MainActivity, 
             for (index in 0 until node.childCount) visit(node.getChild(index))
         }
         visit(menu)
-        check(selected.name in names) { "Selected role missing from menu" }
+        val selectedLabel = selected.menuLabel(roles)
+        check(selectedLabel in names) { "Selected role missing from menu" }
         if (roles.size > 1) {
-            val unique = roles.groupingBy { it.name }.eachCount().filterValues { it == 1 }.keys
-            check(selected.name in unique) { "Selected role name is ambiguous" }
-            val other = roles.firstOrNull { it != selected && it.name in unique && it.name in names }
-            choice = selected to checkNotNull(other) { "No unambiguous alternative visible in the role menu" }
+            val unique = roles.groupingBy { it.menuLabel(roles) }.eachCount().filterValues { it == 1 }.keys
+            check(selectedLabel in unique) { "Selected role label is ambiguous" }
+            val other = checkNotNull(roles.firstOrNull {
+                it != selected && it.menuLabel(roles) in unique && it.menuLabel(roles) in names
+            }) { "No unambiguous alternative visible in the role menu" }
+            choice = RoleChoice(other, selectedLabel, other.menuLabel(roles))
         }
         runner.uiAutomation.shell("input keyevent BACK")
         Thread.sleep(600)

@@ -15,6 +15,7 @@ import cafe.miafetta.tsuki.ui.components.pageSettingsAlpha
 import cafe.miafetta.tsuki.ui.components.widgetCatalogIndex
 import cafe.miafetta.tsuki.ui.state.UiRole
 import cafe.miafetta.tsuki.ui.state.UiWidget
+import cafe.miafetta.tsuki.ui.state.menuLabel
 import cafe.miafetta.tsuki.ui.state.widgetFeature
 import cafe.miafetta.tsuki.ui.theme.Branding
 import cafe.miafetta.tsuki.ui.theme.widgetCatalog
@@ -190,8 +191,8 @@ private fun ConfigEditorSingle(activity: Activity, roles: List<UiRole>, current:
 @Composable
 private fun ConfigSettings(roles: List<UiRole>, role: UiRole, onRole: (UiRole) -> Unit, palette: String?,
     onPalette: (String) -> Unit, busy: Boolean, replaceHint: Boolean, failure: Boolean?, onFailure: (Boolean) -> Unit) {
-    TsukiDropdownPreference(title = "角色", items = roles.map { it.name }, selectedIndex = roles.indexOf(role),
-        enabled = !busy, onSelectedIndexChange = { onRole(roles[it]) })
+    TsukiDropdownPreference(title = "角色", items = roles.map { it.menuLabel(roles) }, selectedIndex = roles.indexOf(role),
+        enabled = !busy, widgetRoles = true, onSelectedIndexChange = { onRole(roles[it]) })
     if (palette != null) TsukiDropdownPreference(title = "配色", items = widgetThemes.map { it.second },
         selectedIndex = widgetThemes.indexOfFirst { it.first == palette }.coerceAtLeast(0),
         enabled = !busy, onSelectedIndexChange = { onPalette(widgetThemes[it].first) })

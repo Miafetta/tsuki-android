@@ -1,20 +1,20 @@
 package cafe.miafetta.tsuki.ui
 
 import cafe.miafetta.tsuki.ui.theme.TsukiAppTheme
-import cafe.miafetta.tsuki.ui.components.TsukiMenu
-
+import cafe.miafetta.tsuki.ui.components.*
 import android.app.Activity
-import android.graphics.Rect
+import android.graphics.*
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.*
 import cafe.miafetta.tsuki.MainActivity
 import top.yukonga.miuix.kmp.basic.*
 import java.io.File
@@ -69,7 +69,120 @@ internal fun AppUiVerification.verifyMenuMotion(host: Activity, phase: String) {
     record("深色模式", "theme")
 }
 
+private fun AppUiVerification.verifyRoleCheckSpace(host: MainActivity) {
+    val items = (1..6).map { DropdownItem("测试博士", selected = it == 6, summary = "工作号，官服 UID 10000000$it") }
+    // A 320dp window leaves 272dp after the popup's shadow padding.
+    verifyRoleMenu(host, items, 272.dp, 520.dp, scrollable = true)
+    verifyRoleMenu(host, items.takeLast(2), 272.dp, 520.dp, scrollable = false)
+    val short = "春夏秋冬金木水火".map { DropdownItem("测试博士", summary = "$it，官服") }
+    verifyRoleMenu(host, short + items.takeLast(2), 288.dp, 520.dp, scrollable = true)
+    val longAlias = "甲".repeat(39)
+    val landscape = (1..7).map { DropdownItem("测试博士", selected = it == 6, summary = "$longAlias，官服 UID 10000000$it") }
+    verifyRoleMenu(host, landscape, 288.dp, 272.dp, scrollable = true)
+    verifyRoleMenu(host, short + landscape.takeLast(2), 288.dp, 272.dp, scrollable = true)
+    val widget = (1..8).map { DropdownItem("博士$it") } +
+        listOf(DropdownItem("测试博士 官服 UID 100000006"), DropdownItem("测试博士 官服 UID 100000000", selected = true))
+    verifyRoleMenu(host, widget, 200.dp, 520.dp, scrollable = true, widgetRoles = true)
+}
+
+private fun AppUiVerification.verifyRoleMenu(host: MainActivity, items: List<DropdownItem>, panelWidth: Dp,
+    panelHeight: Dp, scrollable: Boolean, widgetRoles: Boolean = false) {
+    val open = mutableStateOf(true)
+    val density = Density(host.resources.displayMetrics.density, 1.6f)
+    runOnMainSync { host.setContent {
+        CompositionLocalProvider(LocalDensity provides density) {
+            TsukiAppTheme("DARK") {
+                // MainActivity reuses its MATCH_PARENT ComposeView. Only the child can shrink to the test viewport.
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.requiredWidth(panelWidth).heightIn(max = panelHeight)) {
+                        if (open.value) TsukiMenuContent(items, widgetRoles = widgetRoles)
+                    }
+                }
+            }
+        }
+    } }
+    // RoleMenuItem measures the three fixed slots separately before giving the rest to the label.
+    val padding = with(density) { DropdownDefaults.InsideHorizontalPadding.roundToPx() }
+    val size = with(density) { DropdownDefaults.CheckIconSize.roundToPx() }
+    fun checkUnselected(nodes: List<SemanticsNode>) = nodes
+        .filter { it.config.getOrNull(SemanticsProperties.Selected) == false && !it.boundsInRoot.isEmpty }
+        .forEach { verifyCheckInk(host, it.boundsInRoot, padding, size, selected = false) }
+    fun list() = composeNodes(host).single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+    fun scrollBy(offset: (SemanticsNode) -> Float) {
+        runOnMainSync { with(list()) {
+            check(config[SemanticsActions.ScrollBy].action?.invoke(0f, offset(this)) == true)
+        } }
+        frames(host)
+        runOnMainSync { checkUnselected(composeNodes(host)) }
+    }
+    fun awaitMenu() {
+        frames(host)
+        if (!widgetRoles) return
+        // Only the overview automatically reveals its selection.
+        runOnMainSync { checkUnselected(composeNodes(host)) }
+        scrollBy { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() }
+    }
+    var pages = 0
+    fun checkSelection() = runOnMainSync {
+        val nodes = composeNodes(host)
+        val row = nodes.single { it.config.getOrNull(SemanticsProperties.Selected) == true }
+        check(row.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton)
+        check(row.size.width == with(density) { panelWidth.roundToPx() })
+        check(row.boundsInRoot.height == row.size.height.toFloat()) { "Selected role is clipped" }
+        val selected = items.single { it.selected }
+        val label = nodes.single { it.text == (if (widgetRoles) selected.text else selected.summary) }
+        val space = padding + with(density) { DropdownDefaults.CheckIconStartPadding.roundToPx() } + size
+        check(row.boundsInRoot.right - label.boundsInRoot.right >= space) { "Role summary squeezed the selection check" }
+        verifyCheckInk(host, row.boundsInRoot, padding, size)
+        checkUnselected(nodes)
+        val menu = list()
+        check(menu.size.height <= with(density) { panelHeight.roundToPx() })
+        val scroll = menu.config[SemanticsProperties.VerticalScrollAxisRange]
+        if (scrollable) {
+            check(scroll.maxValue() > 0f)
+            check(scroll.value() > 0f)
+            pages = 1 + (scroll.maxValue().toInt() - 1) / menu.size.height
+        } else check(scroll.maxValue() == 0f && scroll.value() == 0f)
+    }
+    awaitMenu()
+    checkSelection()
+    if (!scrollable) return
+    scrollBy { -it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() }
+    runOnMainSync {
+        check(list().config[SemanticsProperties.VerticalScrollAxisRange].value() == 0f) { "Manual scroll was reset" }
+        open.value = false
+    }
+    frames(host)
+    runOnMainSync { open.value = true }
+    awaitMenu()
+    checkSelection()
+    repeat(pages + 1) { page ->
+        scrollBy { if (page == 0) it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() else -it.size.height.toFloat() }
+    }
+}
+
+private fun verifyCheckInk(host: MainActivity, row: androidx.compose.ui.geometry.Rect, padding: Int, size: Int, selected: Boolean = true) {
+    // The first and last rows have asymmetric vertical padding. Inspect the whole check column.
+    val icon = Bitmap.createBitmap(size, row.height.toInt(), Bitmap.Config.ARGB_8888)
+    host.findViewById<View>(android.R.id.content).draw(Canvas(icon).apply { translate(padding + size - row.right, -row.top) })
+    val background = icon.getPixel(0, 0)
+    val ink = Rect()
+    var coverage = 0f
+    for (y in 0 until icon.height) for (x in 0 until size) {
+        val pixel = icon.getPixel(x, y)
+        if (pixel != background) ink.union(x, y, x + 1, y + 1)
+        coverage += Color(pixel).run { blue - red }
+    }
+    if (!selected) return check(ink.isEmpty) { "Unexpected ink in unselected role check slot: $row, ink=$ink" }
+    // Blue minus red weights antialiased pixels on neutral gray. The Miuix check fills about 12% of its slot.
+    val area = top.yukonga.miuix.kmp.theme.darkColorScheme().primary.run { coverage / ((blue - red) * size * size) }
+    check(ink.width() * 3 >= size * 2 && ink.height() * 2 >= size && ink.height() <= size && area >= 0.115f) {
+        "Missing or incorrectly sized selection check: $ink, coverage=$area"
+    }
+}
+
 internal fun AppUiVerification.verifyMenuInterruptions(host: MainActivity) {
+    verifyRoleCheckSpace(host)
     val expanded = mutableStateOf(false)
     var selections = 0
     val folder = File(targetContext.getExternalFilesDir(null), "menu-interruptions").apply { mkdirs() }

@@ -25,6 +25,18 @@ internal data class UiRole(val accountId: String, val accountName: String, val i
     }
 }
 
+// Widget setup has just the nickname. The overview menu already shows the account alias and server.
+internal fun UiRole.menuLabel(roles: List<UiRole>): String =
+    if (roles.any { it.key != key && it.name == name }) "$name ${menuServer(roles)}" else name
+
+internal fun UiRole.menuServer(roles: List<UiRole>, withAccount: Boolean = false): String {
+    val needsUid = roles.any {
+        it.key != key && it.name == name && it.server == server &&
+            (!withAccount || it.accountName.accountNameKey() == accountName.accountNameKey())
+    }
+    return if (needsUid) "$server UID $displayId" else server
+}
+
 // The key of a role in the app (UiRole.key), also for a role named only by its IDs, such as a reminder notification's.
 // Arknights keeps the "<account>/<role>" key that installed versions saved as the selected role.
 internal fun roleKey(provider: String, accountId: String, id: String) =

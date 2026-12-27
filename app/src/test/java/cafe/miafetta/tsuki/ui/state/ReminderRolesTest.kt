@@ -31,6 +31,28 @@ class ReminderRolesTest {
         assertTrue(options.none { "·" in it.label })
     }
 
+    @Test fun menusDisambiguateOnlyWhenNeededEvenWithEqualUidSuffixes() {
+        val otherServer = doctor.copy(accountId = "b", id = "100000001", label = "测试博士 · B服 · 100000001")
+        val sameServer = doctor.copy(accountId = "c", id = "200000001")
+        assertEquals("测试博士", doctor.menuLabel(listOf(doctor)))
+        val pair = listOf(doctor, otherServer)
+        assertEquals(listOf("测试博士 官服", "测试博士 B服"), pair.map { it.menuLabel(pair) })
+        val three = pair + sameServer
+        assertEquals("测试博士 官服 UID 000000001", doctor.menuLabel(three))
+        assertEquals("测试博士 官服 UID 200000001", sameServer.menuLabel(three))
+        assertEquals("官服 UID 000000001", doctor.menuServer(three, withAccount = true))
+        assertEquals("官服", doctor.menuServer(pair + sameServer.copy(accountName = "其他"), withAccount = true))
+        val admins = listOf(admin, admin.copy(id = "1~200000011"))
+        assertEquals("测试管理员 官服 UID 000000011", admin.menuLabel(admins))
+    }
+
+    @Test fun overviewShowsBothUidsWhenAliasesLookTheSame() {
+        for ((first, second) in listOf("Café" to "Cafe\u0301", "甲" to "甲\u200B", "工作号" to "工作\u2060号")) {
+            val roles = listOf(doctor.copy(accountName = first), doctor.copy(accountId = "b", accountName = second, id = "100000001"))
+            assertEquals(listOf("官服 UID 000000001", "官服 UID 100000001"), roles.map { it.menuServer(roles, withAccount = true) })
+        }
+    }
+
     @Test fun theDebugFixtureIsNotListed() {
         assertEquals(listOf(doctor.key), ReminderRoles.options(listOf(fake, doctor)).map { it.key })
         assertTrue(ReminderRoles.options(listOf(fake)).isEmpty())

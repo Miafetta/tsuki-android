@@ -5,6 +5,7 @@ import cafe.miafetta.tsuki.ui.theme.isTsukiDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.core.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,7 +52,7 @@ internal fun TsukiMenu(show: Boolean, items: List<DropdownItem>, onDismiss: () -
 
 @Composable
 private fun TsukiMenuImpl(show: Boolean, items: List<DropdownItem>, onDismiss: () -> Unit, rightAligned: Boolean,
-    destructiveIndex: Int, dividerBefore: Int, trigger: MenuTrigger?) {
+    destructiveIndex: Int, dividerBefore: Int, trigger: MenuTrigger?, widgetRoles: Boolean = false) {
     var selected by remember { mutableStateOf(false) }
     LaunchedEffect(show) { if (show) selected = false }
     TsukiMenuHost(show, onDismiss, rightAligned, trigger) {
@@ -62,7 +64,7 @@ private fun TsukiMenuImpl(show: Boolean, items: List<DropdownItem>, onDismiss: (
                     item.onClick?.invoke()
                 }
             })
-        }, {}, destructiveIndex, dividerBefore)
+        }, {}, destructiveIndex, dividerBefore, show, widgetRoles)
     }
 }
 
@@ -72,7 +74,7 @@ private fun TsukiMenuImpl(show: Boolean, items: List<DropdownItem>, onDismiss: (
  */
 @Composable
 internal fun TsukiFieldMenu(show: Boolean, items: List<DropdownItem>, onDismiss: () -> Unit, modifier: Modifier = Modifier,
-    rightAligned: Boolean = true, label: @Composable () -> Unit) {
+    rightAligned: Boolean = true, widgetRoles: Boolean = false, label: @Composable () -> Unit) {
     val alpha = remember { Animatable(1f) }
     var covered by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
@@ -81,7 +83,7 @@ internal fun TsukiFieldMenu(show: Boolean, items: List<DropdownItem>, onDismiss:
     LaunchedEffect(show, covered) { if (show && covered) alpha.snapTo(0f) }
     Box(modifier) {
         Box(Modifier.graphicsLayer { this.alpha = alpha.value }) { label() }
-        TsukiMenuImpl(show, items, onDismiss, rightAligned, -1, -1, MenuTrigger(label) { covered = it })
+        TsukiMenuImpl(show, items, onDismiss, rightAligned, -1, -1, MenuTrigger(label) { covered = it }, widgetRoles)
     }
 }
 
@@ -227,22 +229,31 @@ private fun MenuPanel(frame: MenuFrame, rightAligned: Boolean, above: Boolean, f
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun TsukiMenuContent(items: List<DropdownItem>, onDismiss: () -> Unit = {},
-    destructiveIndex: Int = -1, dividerBefore: Int = -1) {
-    Box(Modifier.testTag("tsuki-menu").semantics { testTagsAsResourceId = true }) {
-        ListPopupColumn {
-            items.forEachIndexed { index, item ->
-                if (index == dividerBefore) HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
-                    color = MiuixTheme.colorScheme.dividerLine)
-                DropdownImpl(item = item, optionSize = items.size, isSelected = item.selected, index = index,
-                    dropdownColors = if (index == destructiveIndex)
-                        DropdownDefaults.dropdownColors(contentColor = MiuixTheme.colorScheme.error)
-                    else DropdownDefaults.dropdownColors(),
-                    onSelectedIndexChange = {
+    destructiveIndex: Int = -1, dividerBefore: Int = -1, show: Boolean = true, widgetRoles: Boolean = false) {
+    val spec = LocalBringIntoViewSpec.current
+    val scroll = if (show && items.any { it.selected && it.summary != null }) remember(spec) { RoleMenuScroll(spec) } else null
+    val modifier = if (scroll != null) Modifier.nestedScroll(scroll) else Modifier
+    BoxWithConstraints(modifier.testTag("tsuki-menu").semantics { testTagsAsResourceId = true }) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides (scroll ?: spec)) {
+            ListPopupColumn {
+                items.forEachIndexed { index, item ->
+                    if (index == dividerBefore) HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                        color = MiuixTheme.colorScheme.dividerLine)
+                    val select = {
                         item.onClick?.invoke()
                         onDismiss()
-                    })
+                    }
+                    if ((widgetRoles || item.summary != null) && item.enabled && item.icon == null && index != destructiveIndex) {
+                        RoleMenuItem(item, index, items.size, maxWidth, scroll, select)
+                    } else DropdownImpl(item = item, optionSize = items.size, isSelected = item.selected, index = index,
+                        dropdownColors = if (index == destructiveIndex)
+                            DropdownDefaults.dropdownColors(contentColor = MiuixTheme.colorScheme.error)
+                        else DropdownDefaults.dropdownColors(),
+                        onSelectedIndexChange = { select() })
+                }
             }
         }
     }
@@ -250,7 +261,7 @@ internal fun TsukiMenuContent(items: List<DropdownItem>, onDismiss: () -> Unit =
 
 @Composable
 internal fun TsukiDropdownPreference(title: String, items: List<String>, selectedIndex: Int,
-    onSelectedIndexChange: (Int) -> Unit, enabled: Boolean = true) {
+    onSelectedIndexChange: (Int) -> Unit, enabled: Boolean = true, widgetRoles: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
     val show = expanded && enabled
     // The row stays held while the menu is open and releases with the value fade-in; Miuix's own release
@@ -272,7 +283,7 @@ internal fun TsukiDropdownPreference(title: String, items: List<String>, selecte
             onClick = { expanded = true }, endActions = {
                 TsukiFieldMenu(show, items.mapIndexed { index, text ->
                     DropdownItem(text, selected = index == selectedIndex, onClick = { onSelectedIndexChange(index) })
-                }, { expanded = false }) {
+                }, { expanded = false }, widgetRoles = widgetRoles) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(value, Modifier.weight(1f, fill = false).padding(end = 8.dp),
                             style = MiuixTheme.textStyles.body2, color = color)
