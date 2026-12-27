@@ -25,8 +25,7 @@ internal fun MetricRow(label: String, metric: WidgetMetric?, detail: String?) {
         else Spacer(Modifier.size(24.dp))
     }, endActions = {
         Text(buildAnnotatedString {
-            append(if (refresh && metric != null) { if (metric.value > 0) "可刷新" else "联络中" }
-                else metric?.text?.removePrefix("≈") ?: metric?.value?.toString() ?: "未知")
+            append(metric?.text?.removePrefix("≈") ?: metric?.value?.toString() ?: "未知")
             if (!refresh) metric?.maximum?.let { withStyle(MiuixTheme.textStyles.body2.toSpanStyle()
                 .copy(color = colors.onSurfaceVariantSummary)) { append("/$it") } }
         }, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium,

@@ -20,25 +20,28 @@ internal fun validateAccountUpdate(oldRoles: List<String>, newRoles: List<String
     if (newRoles.any { it in otherRoles }) throw AccountProblemException(AccountProblem.ACCOUNT_CONFLICT, "Account already added")
 }
 
-internal fun WidgetMetric.recruitRefreshExpired(now: Long) =
-    canonicalMetricLabel(label) == "公招刷新" && value == 0 && recoveryAt != null && recoveryAt <= now
+private class RecruitRefresh(val status: String, val detail: String)
 
-// Hide transient statuses once their timer expires. Keep the snapshot and all observed counts intact.
-internal fun dashboardRowMetric(snapshot: WidgetSnapshot?, label: String, now: Long) =
-    dashboardMetric(snapshot, label)?.takeUnless {
-        it.recruitRefreshExpired(now) || label == "线索收集" && it.text == "交流中" && it.recoveryAt != null && it.recoveryAt <= now
+private fun WidgetMetric.recruitRefresh(now: Long) = when {
+    value > 0 -> RecruitRefresh("可刷新", "可进行公开招募标签刷新")
+    recoveryAt == null || recoveryAt <= 0 -> RecruitRefresh("0 次", "暂无刷新次数")
+    recoveryAt <= now -> RecruitRefresh("预计可刷新", "联络计时已到，实际次数以游戏内为准")
+    else -> RecruitRefresh("联络中", "${durationWords(recoveryAt - now)}后获取刷新次数")
+}
+
+// Only change the displayed text. An elapsed contact timer does not establish a new refresh count.
+internal fun dashboardRowMetric(snapshot: WidgetSnapshot?, label: String, now: Long): WidgetMetric? {
+    val metric = dashboardMetric(snapshot, label) ?: return null
+    return when {
+        label == "公招刷新" -> metric.copy(text = metric.recruitRefresh(now).status)
+        label == "线索收集" && metric.text == "交流中" && metric.recoveryAt != null && metric.recoveryAt <= now -> null
+        else -> metric
     }
+}
 
 internal fun dashboardDetail(snapshot: WidgetSnapshot?, label: String, now: Long): String? {
     if (snapshot == null) return null
-    if (label == "公招刷新") return dashboardMetric(snapshot, label)?.let {
-        when {
-            it.value > 0 -> "可进行公开招募标签刷新"
-            it.recruitRefreshExpired(now) -> "请刷新概览查看剩余次数"
-            it.recoveryAt != null -> "${durationWords(it.recoveryAt - now)}后获取刷新次数"
-            else -> "暂无刷新次数"
-        }
-    }
+    if (label == "公招刷新") return dashboardMetric(snapshot, label)?.recruitRefresh(now)?.detail
     // PAUSED, read back from snapshots of earlier versions, has no end time and falls through to the unknown wording.
     if (label == "训练室") return snapshot.training.let {
         when {

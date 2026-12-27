@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import cafe.miafetta.tsuki.MainActivity
+import cafe.miafetta.tsuki.core.MetricTimer
 import cafe.miafetta.tsuki.core.TrainingState
 import cafe.miafetta.tsuki.core.WidgetMetric
 import cafe.miafetta.tsuki.core.WidgetSnapshot
@@ -33,7 +34,8 @@ internal fun fixtureSnapshot(): WidgetSnapshot {
         WidgetMetric("制造", 8, 64), WidgetMetric("疲劳", 2)), now,
         training = WidgetTraining(TrainingState.COMPLETE, "char_test_trainee", "测试干员"),
         dashboardMetrics = listOf(WidgetMetric("每周任务", 13, 13), WidgetMetric("数据增补仪", 0, 24),
-            WidgetMetric("数据增补条", 0, 60), WidgetMetric("公招刷新", 2, 3), WidgetMetric("线索收集", 7, 7)))
+            WidgetMetric("数据增补条", 0, 60), WidgetMetric("公招刷新", 0, 3, now, MetricTimer.NEXT_COMPLETION),
+            WidgetMetric("线索收集", 7, 7)))
 }
 
 @Composable

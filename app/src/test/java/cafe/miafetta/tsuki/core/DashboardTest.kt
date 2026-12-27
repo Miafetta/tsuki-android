@@ -201,23 +201,43 @@ class DashboardTest {
         assertEquals(2_000L, dashboardTickDelay(snapshot.copy(training = training), now))
     }
 
-    @Test fun screenshotWordingUsesAvailabilityAndShanghaiResetTimes() {
+    @Test fun recruitRefreshDistinguishesObservedCountsFromElapsedContactTimers() {
         val data = fixture()
-        data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 1))
-        val snapshot = ArknightsParser.snapshot(data, "000000001", 1700000000000)
-        assertEquals("可进行公开招募标签刷新", dashboardDetail(snapshot, "公招刷新", snapshot.fetchedAt))
-        data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0).put("completeWorkTime", 1700000300))
-        val waiting = ArknightsParser.snapshot(data, "000000001", 1700000000000)
-        assertEquals("0小时5分钟后获取刷新次数", dashboardDetail(waiting, "公招刷新", waiting.fetchedAt))
-        val at = waiting.fetchedAt + 300_000
-        assertFalse(dashboardMetric(waiting, "公招刷新")!!.recruitRefreshExpired(at - 1))
-        assertTrue(dashboardMetric(waiting, "公招刷新")!!.recruitRefreshExpired(at))
-        assertEquals("请刷新概览查看剩余次数", dashboardDetail(waiting, "公招刷新", at))
-        assertEquals("请刷新概览查看剩余次数", dashboardDetail(waiting, "公招刷新", at + 60_000))
-        assertEquals("可进行公开招募标签刷新", dashboardDetail(snapshot, "公招刷新", at))
-        data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0))
-        val none = ArknightsParser.snapshot(data, "000000001", 1700000000000)
-        assertEquals("暂无刷新次数", dashboardDetail(none, "公招刷新", none.fetchedAt))
+        val server = data.getLong("currentTs")
+        val received = server * 1000 + 1234
+        fun parse(count: Int?, finish: Long? = null): WidgetSnapshot {
+            data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", count).put("completeWorkTime", finish))
+            return ArknightsParser.snapshot(data, "000000001", received)
+        }
+        fun checkRow(snapshot: WidgetSnapshot, now: Long, status: String?, detail: String?) {
+            val row = dashboardRowMetric(snapshot, "公招刷新", now)
+            if (status == null) assertNull(row) else assertEquals(status, row?.text)
+            assertEquals(detail, dashboardDetail(snapshot, "公招刷新", now))
+        }
+        val elapsed = "联络计时已到，实际次数以游戏内为准"
+        for (finish in listOf(server - 60, server)) {
+            val fresh = parse(0, finish)
+            assertEquals(received, dashboardMetric(fresh, "公招刷新")!!.recoveryAt)
+            checkRow(fresh, received, "预计可刷新", elapsed)
+            assertEquals("0/3", dashboardMetric(fresh, "公招刷新")!!.amount())
+        }
+        val waiting = parse(0, server + 300)
+        val at = received + 300_000
+        checkRow(waiting, received, "联络中", "0小时5分钟后获取刷新次数")
+        checkRow(waiting, at - 1, "联络中", "0小时1分钟后获取刷新次数")
+        assertEquals(1L, dashboardTickDelay(waiting, at - 1))
+        checkRow(waiting, at, "预计可刷新", elapsed)
+        checkRow(waiting, at + 60_000, "预计可刷新", elapsed)
+        assertEquals("0/3", dashboardMetric(waiting, "公招刷新")!!.amount())
+        for (finish in listOf(null, -1L, 0L)) checkRow(parse(0, finish), received, "0 次", "暂无刷新次数")
+        checkRow(parse(1, server), received, "可刷新", "可进行公开招募标签刷新")
+        checkRow(parse(3), received, "可刷新", "可进行公开招募标签刷新")
+        checkRow(parse(0, -2), received, null, null)
+        for (count in listOf(null, 4)) checkRow(parse(count, server), received, null, null)
+    }
+
+    @Test fun screenshotWordingUsesAvailabilityAndShanghaiResetTimes() {
+        val snapshot = ArknightsParser.snapshot(fixture(), "000000001", 1700000000000)
         assertTrue(dashboardDetail(snapshot, "每日任务", snapshot.fetchedAt)!!.endsWith("后刷新"))
         assertEquals("9小时29分钟", durationWords((9 * 60 + 29) * 60000L))
         assertEquals("3天22小时", durationWords((3 * 24 + 22) * 3600000L))
