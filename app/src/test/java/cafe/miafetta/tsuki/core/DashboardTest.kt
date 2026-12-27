@@ -46,7 +46,7 @@ class DashboardTest {
             val snapshot = WidgetSnapshot("博士", listOf(progress), at - 300_000)
             assertEquals("0小时1分钟后$suffix", dashboardDetail(snapshot, label, at - 1))
             for (now in listOf(at, at + 60_000)) {
-                assertEquals("计时已到，请刷新概览", dashboardDetail(snapshot, label, now))
+                assertEquals("计时结束", dashboardDetail(snapshot, label, now))
                 assertEquals("1/4", dashboardRowMetric(snapshot, label, now)!!.amount())
             }
         }
@@ -145,7 +145,7 @@ class DashboardTest {
         val end = now + 3_600_000
         assertEquals("交流中", dashboardRowMetric(sharing, "线索收集", end - 1)!!.amount())
         assertNull(dashboardRowMetric(sharing, "线索收集", end))
-        assertEquals("计时已到，请刷新概览", dashboardDetail(sharing, "线索收集", end))
+        assertEquals("计时结束", dashboardDetail(sharing, "线索收集", end))
         assertEquals("交流中", dashboardMetric(sharing, "线索收集")!!.amount())
         assertEquals(sharing, SnapshotJson.read(SnapshotJson.write(sharing)))
         clue.put("shareCompleteTime", 1699999900)
@@ -175,8 +175,8 @@ class DashboardTest {
         assertEquals("1 分钟前", syncAge(snapshot.dataAt, now + 4_000))
         assertEquals(1_000L, dashboardTickDelay(snapshot, now + 4_000))
         assertEquals("0小时1分钟后全部恢复", dashboardDetail(snapshot, "理智", now + 4_999))
-        assertEquals("预计已恢复，请刷新概览", dashboardDetail(snapshot, "理智", now + 5_000))
-        assertEquals("预计已恢复，请刷新概览", dashboardDetail(snapshot, "理智", now + 65_000))
+        assertEquals("预计已恢复", dashboardDetail(snapshot, "理智", now + 5_000))
+        assertEquals("预计已恢复", dashboardDetail(snapshot, "理智", now + 65_000))
         assertEquals("209/210", dashboardMetric(snapshot, "理智")!!.amount())
         assertTrue(dashboardTickDelay(snapshot, now + 5_000) in 1L..60_000L)
     }
@@ -186,7 +186,7 @@ class DashboardTest {
             fun detail(value: Int, at: Long?) = dashboardDetail(
                 WidgetSnapshot("博士", listOf(WidgetMetric(label, value, 210, at)), 100), label, 200)
             assertNull(detail(209, null))
-            assertEquals("预计已恢复，请刷新概览", detail(209, 199))
+            assertEquals("预计已恢复", detail(209, 199))
             assertEquals(if (label == "理智") "理智已全部恢复" else "已完成", detail(210, 0))
         }
     }
@@ -214,11 +214,10 @@ class DashboardTest {
             if (status == null) assertNull(row) else assertEquals(status, row?.text)
             assertEquals(detail, dashboardDetail(snapshot, "公招刷新", now))
         }
-        val elapsed = "联络计时已到，实际次数以游戏内为准"
         for (finish in listOf(server - 60, server)) {
             val fresh = parse(0, finish)
             assertEquals(received, dashboardMetric(fresh, "公招刷新")!!.recoveryAt)
-            checkRow(fresh, received, "预计可刷新", elapsed)
+            checkRow(fresh, received, "预计可刷新", null)
             assertEquals("0/3", dashboardMetric(fresh, "公招刷新")!!.amount())
         }
         val waiting = parse(0, server + 300)
@@ -226,8 +225,8 @@ class DashboardTest {
         checkRow(waiting, received, "联络中", "0小时5分钟后获取刷新次数")
         checkRow(waiting, at - 1, "联络中", "0小时1分钟后获取刷新次数")
         assertEquals(1L, dashboardTickDelay(waiting, at - 1))
-        checkRow(waiting, at, "预计可刷新", elapsed)
-        checkRow(waiting, at + 60_000, "预计可刷新", elapsed)
+        checkRow(waiting, at, "预计可刷新", null)
+        checkRow(waiting, at + 60_000, "预计可刷新", null)
         assertEquals("0/3", dashboardMetric(waiting, "公招刷新")!!.amount())
         for (finish in listOf(null, -1L, 0L)) checkRow(parse(0, finish), received, "0 次", "暂无刷新次数")
         checkRow(parse(1, server), received, "可刷新", "可进行公开招募标签刷新")

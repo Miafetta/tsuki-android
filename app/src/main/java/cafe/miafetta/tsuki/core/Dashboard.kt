@@ -20,12 +20,12 @@ internal fun validateAccountUpdate(oldRoles: List<String>, newRoles: List<String
     if (newRoles.any { it in otherRoles }) throw AccountProblemException(AccountProblem.ACCOUNT_CONFLICT, "Account already added")
 }
 
-private class RecruitRefresh(val status: String, val detail: String)
+private class RecruitRefresh(val status: String, val detail: String?)
 
 private fun WidgetMetric.recruitRefresh(now: Long) = when {
     value > 0 -> RecruitRefresh("可刷新", "可进行公开招募标签刷新")
     recoveryAt == null || recoveryAt <= 0 -> RecruitRefresh("0 次", "暂无刷新次数")
-    recoveryAt <= now -> RecruitRefresh("预计可刷新", "联络计时已到，实际次数以游戏内为准")
+    recoveryAt <= now -> RecruitRefresh("预计可刷新", null)
     else -> RecruitRefresh("联络中", "${durationWords(recoveryAt - now)}后获取刷新次数")
 }
 
@@ -61,11 +61,11 @@ internal fun dashboardDetail(snapshot: WidgetSnapshot?, label: String, now: Long
         return "招募已全部完成"
     val at = metric.recoveryAt ?: return null
     if (at <= now && (label == "理智" || label == "无人机") && (metric.maximum == null || metric.value < metric.maximum)) {
-        return "预计已恢复，请刷新概览"
+        return "预计已恢复"
     }
     if (at <= now) return when (label) {
         "理智" -> "理智已全部恢复"
-        "公开招募", "订单进度", "制造进度", "线索收集" -> "计时已到，请刷新概览"
+        "公开招募", "订单进度", "制造进度", "线索收集" -> "计时结束"
         else -> "已完成"
     }
     // Only slots with known finish times contribute to the last recruitment timer.

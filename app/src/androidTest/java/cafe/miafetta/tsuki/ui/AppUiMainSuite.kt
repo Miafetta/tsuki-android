@@ -28,8 +28,8 @@ internal fun AppUiVerification.fullSuite(host: MainActivity, folder: File): Int 
         val nodes = composeNodes(host)
         val row = nodes.single { it.config.getOrNull(SemanticsProperties.TestTag) == "metric-card:公招刷新" }.boundsInRoot
         val text = nodes.filter { row.contains(it.boundsInRoot.center) }.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-        check(text.any { it.text == "预计可刷新" } && text.any { it.text == "联络计时已到，实际次数以游戏内为准" }) {
-            "Elapsed recruitment refresh should show an estimate and its limitation"
+        check(text.map { it.text }.toSet() == setOf("公招刷新", "预计可刷新")) {
+            "Elapsed recruitment refresh should show only the title and estimated status"
         }
     }
     verifyMetricOrder(host)
