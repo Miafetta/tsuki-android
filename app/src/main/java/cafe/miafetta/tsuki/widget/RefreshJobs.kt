@@ -17,6 +17,11 @@ internal object RefreshJobs {
     // Marks the retry, so that a retry limited again schedules nothing: one retry, never a loop.
     const val RETRY = "retry"
 
+    // A host binding needs a full view even with cached data. A data refresh only needs a placeholder or a new
+    // loading announcement for touch exploration. Reusing a pending job starts no new announcement.
+    fun renderWhileWaiting(record: WidgetRecord?, dataOnly: Boolean, pending: Boolean, touchExploration: Boolean) =
+        !dataOnly || record?.snapshot == null || (!pending && touchExploration)
+
     // [delay] is set only for the retry.
     fun info(context: Context, id: Int, delay: Long? = null): JobInfo =
         JobInfo.Builder(id, ComponentName(context, WidgetRefreshJob::class.java))

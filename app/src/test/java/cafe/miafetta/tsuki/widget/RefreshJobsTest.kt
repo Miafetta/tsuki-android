@@ -3,18 +3,32 @@ package cafe.miafetta.tsuki.widget
 import cafe.miafetta.tsuki.core.RefreshFailure
 import cafe.miafetta.tsuki.core.RefreshState
 import cafe.miafetta.tsuki.core.WidgetInstanceConfig
+import cafe.miafetta.tsuki.core.WidgetMetric
 import cafe.miafetta.tsuki.core.WidgetRecord
+import cafe.miafetta.tsuki.core.WidgetSnapshot
 import cafe.miafetta.tsuki.providers.SklandArknightsAdapter
 import org.junit.Assert.*
 import org.junit.Test
 
-// The one retry after a rate-limited widget refresh (docs/DEVELOPMENT_CONSTRAINTS.md §2).
 class RefreshJobsTest {
     private val now = 1_793_956_830_000L
     private val config = WidgetInstanceConfig(7, SklandArknightsAdapter.ID, WidgetRuntime.FEATURE, "account-a", "000000001")
 
     private fun result(failure: RefreshFailure?, retryAt: Long = 0, state: RefreshState = RefreshState.ERROR) =
         WidgetRecord(config, state = state, failure = failure, retryAt = retryAt)
+
+    @Test fun dataRefreshKeepsTheDisplayedSnapshotUntilTheResultArrives() {
+        val cached = WidgetRecord(config, WidgetSnapshot("博士", listOf(WidgetMetric("理智", 80, 135)), now))
+        for (pending in listOf(false, true)) {
+            assertFalse(RefreshJobs.renderWhileWaiting(cached, dataOnly = true, pending, touchExploration = false))
+            assertTrue(RefreshJobs.renderWhileWaiting(cached, dataOnly = false, pending, touchExploration = false))
+            assertTrue(RefreshJobs.renderWhileWaiting(WidgetRecord(config), dataOnly = true, pending, touchExploration = false))
+        }
+        assertTrue(RefreshJobs.renderWhileWaiting(cached, dataOnly = true, pending = false, touchExploration = true))
+        assertFalse(RefreshJobs.renderWhileWaiting(cached, dataOnly = true, pending = true, touchExploration = true))
+        val retry = cached.copy(state = RefreshState.ERROR, failure = RefreshFailure.RATE_LIMIT, retryAt = now + 20_000)
+        assertFalse(RefreshJobs.renderWhileWaiting(retry, dataOnly = true, pending = true, touchExploration = false))
+    }
 
     @Test fun aRateLimitWithAFutureRetryTimeGetsOneRetry() {
         assertEquals(now + 20_000, RefreshJobs.retryAt(result(RefreshFailure.RATE_LIMIT, now + 20_000), retried = false, now))

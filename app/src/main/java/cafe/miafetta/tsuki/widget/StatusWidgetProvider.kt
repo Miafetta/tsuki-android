@@ -13,7 +13,7 @@ import cafe.miafetta.tsuki.core.WidgetTheme
 open class StatusWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == MANUAL_REFRESH || intent.action == WidgetTargets.XIAOMI_UPDATE) {
-            WidgetTargets.resolve(owned(context), intent).forEach { WidgetRuntime.get(context).update(it) }
+            WidgetTargets.resolve(owned(context), intent).forEach { WidgetRuntime.get(context).refreshData(it) }
         } else super.onReceive(context, intent)
     }
 

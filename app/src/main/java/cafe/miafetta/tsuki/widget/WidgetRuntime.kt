@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import cafe.miafetta.tsuki.core.FileWidgetRepository
 import cafe.miafetta.tsuki.core.RefreshFailure
 import cafe.miafetta.tsuki.core.RefreshState
@@ -116,7 +117,10 @@ internal class WidgetRuntime private constructor(internal val application: Appli
         else render(config.widgetId, read(config.widgetId))
     }
 
-    @Synchronized fun update(id: Int, force: Boolean = false) {
+    fun update(id: Int, force: Boolean = false) = update(id, force, dataOnly = false)
+    fun refreshData(id: Int, force: Boolean = false) = update(id, force, dataOnly = true)
+
+    @Synchronized private fun update(id: Int, force: Boolean, dataOnly: Boolean) {
         if (id !in owned()) return
         storageSafe(id) {
             recoverPin(id)
@@ -125,20 +129,19 @@ internal class WidgetRuntime private constructor(internal val application: Appli
                 record == null || record.config.providerId in SklandGame.providerIds &&
                     accounts.list().none { it.id == record.config.accountId } -> render(id, record)
                 record.config.providerId == fake.id -> render(id, coordinator.refresh(id, System.currentTimeMillis()))
-                else -> scheduleRefresh(id, record, force)
+                else -> scheduleRefresh(id, record, force, dataOnly)
             }
         }
     }
 
-    // Real requests run only in WidgetRefreshJob; an already pending job is reused unless the refresh is forced. That
-    // includes the one retry after a rate limit (RefreshJobs): while it waits, exposures only redraw, since the role is
-    // rate limited anyway, and a forced refresh replaces it.
-    private fun scheduleRefresh(id: Int, record: WidgetRecord, force: Boolean) {
-        if (!force && scheduler.getPendingJob(id) != null && !WidgetRefreshJob.downloadingAvatars(id)) {
-            render(id, record)
-            return
-        }
-        render(id, coordinator.queued(id))
+    // Reuse pending jobs, including the one retry after a rate limit. A forced refresh replaces them.
+    private fun scheduleRefresh(id: Int, record: WidgetRecord, force: Boolean, dataOnly: Boolean) {
+        val pending = !force && scheduler.getPendingJob(id) != null && !WidgetRefreshJob.downloadingAvatars(id)
+        val waiting = if (pending) record else coordinator.queued(id)
+        val touchExploration = application.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        if (RefreshJobs.renderWhileWaiting(waiting, dataOnly, pending, touchExploration)) render(id, waiting)
+        else if (!pending) notifyStorageChanged()
+        if (pending) return
         if (scheduler.schedule(RefreshJobs.info(application, id)) != JobScheduler.RESULT_SUCCESS) {
             repository.write(record.copy(state = RefreshState.ERROR, failure = RefreshFailure.NETWORK))
             render(id, repository.read(id))
@@ -155,8 +158,8 @@ internal class WidgetRuntime private constructor(internal val application: Appli
             synchronized(this) {
                 if (id in owned()) storageSafe(id) {
                     val current = read(id)
-                    render(id, current)
                     stale = stale && current?.state == RefreshState.LOADING
+                    if (!stale || current?.snapshot == null) render(id, current)
                 }
             }
         }
@@ -200,8 +203,10 @@ internal class WidgetRuntime private constructor(internal val application: Appli
             manager.updateAppWidgetOptions(id, options)
         }
         manager.updateAppWidget(id, renderer.render(application, id, record, storageError))
-        application.contentResolver.notifyChange(WidgetStorageProvider.URI, null)
+        notifyStorageChanged()
     }
+
+    private fun notifyStorageChanged() = application.contentResolver.notifyChange(WidgetStorageProvider.URI, null)
 
     @Synchronized fun stopRefresh(id: Int) {
         coordinator.cancel(id)
@@ -249,7 +254,7 @@ internal class WidgetRuntime private constructor(internal val application: Appli
         synchronized(this) {
             if (generation != accountGeneration) return
             owned().filter { id -> read(id)?.config?.binds(providerId, accountId, characterId) == true }
-                .forEach { update(it, true) }
+                .forEach { refreshData(it, force = true) }
         }
     }
 
