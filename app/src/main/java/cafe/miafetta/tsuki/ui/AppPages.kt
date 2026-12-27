@@ -24,15 +24,15 @@ import top.yukonga.miuix.kmp.nav.core.*
 // One preview source for every page and the editor sheet.
 internal val AppController.previews get() = WidgetPreviews(previewRender, previewCache, previewVersion)
 
-internal fun LazyListScope.appPages(visiblePage: Int, controller: AppController, activity: Activity, blur: Boolean) {
+internal fun LazyListScope.appPages(visiblePage: Int, controller: AppController, activity: Activity, blur: Boolean, now: Long) {
     when (visiblePage) {
-        AppPage.OVERVIEW -> appOverview(controller)
+        AppPage.OVERVIEW -> appOverview(controller, now)
         AppPage.WIDGETS -> appWidgets(controller)
         AppPage.ME -> appMe(controller, activity, blur)
     }
 }
 
-private fun LazyListScope.appOverview(controller: AppController) = with(controller) {
+private fun LazyListScope.appOverview(controller: AppController, now: Long) = with(controller) {
     val failure = state.data.failure?.takeIf { state.dataKey == selected?.key && it != RefreshFailure.RATE_LIMIT }
         ?.let { shortFailureText(it.name) }.orEmpty()
     homePage(gameRoles, selected, homeSnapshot, ::selectRole, {
@@ -41,7 +41,7 @@ private fun LazyListScope.appOverview(controller: AppController) = with(controll
     }, failure, previews, portraitLoad, selectedGame, state.accounts.size, onUpdateAccount = {
         page = AppPage.ME
         if (state.accounts.size == 1) addAccount(updating = state.accounts.single())
-    })
+    }, now = now)
 }
 
 private fun LazyListScope.appWidgets(controller: AppController) = with(controller) {

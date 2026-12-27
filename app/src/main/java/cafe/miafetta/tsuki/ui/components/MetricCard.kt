@@ -27,7 +27,7 @@ internal fun MetricCard(label: String, metric: WidgetMetric?, detail: String, cl
         Column(Modifier.padding(BasicComponentDefaults.InsideMargin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, style = MiuixTheme.textStyles.body2)
+                Text(if ((metric?.recoveryAt ?: 0) > 0) "$label（上次同步）" else label, style = MiuixTheme.textStyles.body2)
             Text(buildAnnotatedString {
                 append(metric?.text?.removePrefix("≈") ?: metric?.value?.toString() ?: "未知")
                 metric?.maximum?.let { withStyle(MiuixTheme.textStyles.title3.toSpanStyle()

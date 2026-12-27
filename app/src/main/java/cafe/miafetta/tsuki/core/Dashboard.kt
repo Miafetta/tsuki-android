@@ -20,11 +20,24 @@ internal fun validateAccountUpdate(oldRoles: List<String>, newRoles: List<String
     if (newRoles.any { it in otherRoles }) throw AccountProblemException(AccountProblem.ACCOUNT_CONFLICT, "Account already added")
 }
 
+internal fun WidgetMetric.recruitRefreshExpired(now: Long) =
+    canonicalMetricLabel(label) == "公招刷新" && value == 0 && recoveryAt != null && recoveryAt <= now
+
+// Hide transient statuses once their timer expires. Keep the snapshot and all observed counts intact.
+internal fun dashboardRowMetric(snapshot: WidgetSnapshot?, label: String, now: Long) =
+    dashboardMetric(snapshot, label)?.takeUnless {
+        it.recruitRefreshExpired(now) || label == "线索收集" && it.text == "交流中" && it.recoveryAt != null && it.recoveryAt <= now
+    }
+
 internal fun dashboardDetail(snapshot: WidgetSnapshot?, label: String, now: Long): String? {
     if (snapshot == null) return null
     if (label == "公招刷新") return dashboardMetric(snapshot, label)?.let {
-        if (it.value > 0) "可进行公开招募标签刷新"
-        else it.recoveryAt?.let { at -> "${durationWords(at - now)}后获取刷新次数" } ?: "暂无刷新次数"
+        when {
+            it.value > 0 -> "可进行公开招募标签刷新"
+            it.recruitRefreshExpired(now) -> "请刷新概览查看剩余次数"
+            it.recoveryAt != null -> "${durationWords(it.recoveryAt - now)}后获取刷新次数"
+            else -> "暂无刷新次数"
+        }
     }
     // PAUSED, read back from snapshots of earlier versions, has no end time and falls through to the unknown wording.
     if (label == "训练室") return snapshot.training.let {
@@ -44,14 +57,20 @@ internal fun dashboardDetail(snapshot: WidgetSnapshot?, label: String, now: Long
     if (label == "公开招募" && metric.maximum != null && metric.maximum > 0 && metric.value >= metric.maximum)
         return "招募已全部完成"
     val at = metric.recoveryAt ?: return null
+    if (at <= now && (label == "理智" || label == "无人机") && (metric.maximum == null || metric.value < metric.maximum)) {
+        return "预计已恢复，请刷新概览"
+    }
     if (at <= now) return when (label) {
         "理智" -> "理智已全部恢复"
-        "公开招募" -> "招募已全部完成"
+        "公开招募", "订单进度", "制造进度", "线索收集" -> "计时已到，请刷新概览"
         else -> "已完成"
     }
+    // Only slots with known finish times contribute to the last recruitment timer.
     val suffix = when (label) {
         "理智", "无人机" -> "全部恢复"
-        "公开招募" -> "全部完成"
+        "公开招募" -> "已知招募计时结束"
+        "订单进度" -> "预计完成下一笔订单"
+        "制造进度" -> "预计完成下一件产物"
         else -> "完成"
     }
     return "${durationWords(at - now)}后$suffix"
@@ -59,6 +78,23 @@ internal fun dashboardDetail(snapshot: WidgetSnapshot?, label: String, now: Long
 
 internal fun dashboardNeedsRefresh(snapshot: WidgetSnapshot?, now: Long): Boolean =
     snapshot == null || now - snapshot.fetchedAt >= 5 * 60_000L
+
+// Age, server resets and each countdown can cross a displayed minute at different offsets.
+internal fun dashboardTickDelay(snapshot: WidgetSnapshot, now: Long): Long {
+    val minute = 60_000L
+    var wait = minute - now.mod(minute)
+    fun include(at: Long) {
+        val offset = (at - now).mod(minute)
+        if (offset > 0) wait = minOf(wait, offset)
+    }
+    if (snapshot.dataTimeKnown) include(snapshot.dataAt)
+    include(snapshot.fetchedAt - snapshot.dataAt)
+    snapshot.training.endsAt?.takeIf { it > now }?.let(::include)
+    for (metric in snapshot.metrics + snapshot.dashboardMetrics) {
+        metric.recoveryAt?.takeIf { it > now }?.let(::include)
+    }
+    return wait
+}
 
 internal fun nextDashboardReset(label: String, at: Long): Long {
     val now = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.of("Asia/Shanghai"))

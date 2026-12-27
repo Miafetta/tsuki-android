@@ -88,6 +88,14 @@ class RoleSelectionsTest {
         assertEquals(other.key, session.selectedKey)
     }
 
+    @Test fun refreshSuccessRequiresASnapshotAndNoFailure() {
+        val data = RoleData(WidgetSnapshot("博士", listOf(WidgetMetric("理智", 1, 2)), 1000))
+        assertTrue(dashboardRefreshSucceeded(data))
+        assertFalse(dashboardRefreshSucceeded(null))
+        assertFalse(dashboardRefreshSucceeded(RoleData()))
+        RefreshFailure.entries.forEach { assertFalse(dashboardRefreshSucceeded(data.copy(failure = it))) }
+    }
+
     @Test fun onlySuccessfulDashboardReadsCanRequestAutomaticRefresh() {
         assertFalse(shouldRefreshDashboard(null, 300000))
         assertFalse(shouldRefreshDashboard(RoleData(failure = RefreshFailure.NETWORK), 300000))

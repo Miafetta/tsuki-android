@@ -13,7 +13,6 @@ import cafe.miafetta.tsuki.core.*
 import cafe.miafetta.tsuki.widget.*
 import cafe.miafetta.tsuki.ui.theme.Branding
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.nav.core.*
 
 @Composable
@@ -121,9 +120,8 @@ internal fun ControllerDataEffects(controller: AppController, activity: Activity
             state.selections.remember(selected)
             val read = state.dashboard(selected)
             if (shouldRefreshDashboard(read, System.currentTimeMillis()) && selected.key == controller.selected?.key &&
-                state.error.isEmpty() && !state.refreshing) {
-                state.refreshing = true
-                scope.launch { try { state.dashboard(selected, true) } finally { state.refreshing = false } }
+                state.error.isEmpty()) {
+                state.refreshDashboard(selected, reloadOverview = false)
             }
         }
     }

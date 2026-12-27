@@ -39,6 +39,19 @@ class DashboardTest {
         assertNull(dashboardDetail(recruitment(0, null), "公开招募", snapshot.fetchedAt))
     }
 
+    @Test fun onlyKnownRecruitmentTimersExpireAndProductionTimersCoverJustTheNextOutput() {
+        val at = 1700000300000L
+        for ((label, suffix) in listOf("公开招募" to "已知招募计时结束", "订单进度" to "预计完成下一笔订单", "制造进度" to "预计完成下一件产物")) {
+            val progress = WidgetMetric(label, 1, 4, at, MetricTimer.NEXT_COMPLETION)
+            val snapshot = WidgetSnapshot("博士", listOf(progress), at - 300_000)
+            assertEquals("0小时1分钟后$suffix", dashboardDetail(snapshot, label, at - 1))
+            for (now in listOf(at, at + 60_000)) {
+                assertEquals("计时已到，请刷新概览", dashboardDetail(snapshot, label, now))
+                assertEquals("1/4", dashboardRowMetric(snapshot, label, now)!!.amount())
+            }
+        }
+    }
+
     @Test fun weeklyJadeFollowsServerProgressAndOldDashboardRequiresRefresh() {
         val data = fixture()
         val reward = data.getJSONObject("campaign").getJSONObject("reward")
@@ -129,6 +142,11 @@ class DashboardTest {
         assertNull(sharingClues.maximum)
         assertEquals(now + 3_600_000, sharingClues.recoveryAt)
         assertEquals("1小时0分钟后完成", dashboardDetail(sharing, "线索收集", now))
+        val end = now + 3_600_000
+        assertEquals("交流中", dashboardRowMetric(sharing, "线索收集", end - 1)!!.amount())
+        assertNull(dashboardRowMetric(sharing, "线索收集", end))
+        assertEquals("计时已到，请刷新概览", dashboardDetail(sharing, "线索收集", end))
+        assertEquals("交流中", dashboardMetric(sharing, "线索收集")!!.amount())
         assertEquals(sharing, SnapshotJson.read(SnapshotJson.write(sharing)))
         clue.put("shareCompleteTime", 1699999900)
         val endedShare = ArknightsParser.snapshot(data, "000000001", now)
@@ -148,6 +166,41 @@ class DashboardTest {
         assertTrue(invalid.metrics.isNotEmpty())
     }
 
+    @Test fun overviewClockFollowsAgeThenRecoveryWithoutAnotherSnapshot() {
+        val now = 120_000L
+        val metric = WidgetMetric("理智", 209, 210, now + 5_000)
+        val snapshot = WidgetSnapshot("博士", listOf(metric), now - 56_000)
+        assertEquals(4_000L, dashboardTickDelay(snapshot, now))
+        assertEquals("刚刚", syncAge(snapshot.dataAt, now))
+        assertEquals("1 分钟前", syncAge(snapshot.dataAt, now + 4_000))
+        assertEquals(1_000L, dashboardTickDelay(snapshot, now + 4_000))
+        assertEquals("0小时1分钟后全部恢复", dashboardDetail(snapshot, "理智", now + 4_999))
+        assertEquals("预计已恢复，请刷新概览", dashboardDetail(snapshot, "理智", now + 5_000))
+        assertEquals("预计已恢复，请刷新概览", dashboardDetail(snapshot, "理智", now + 65_000))
+        assertEquals("209/210", dashboardMetric(snapshot, "理智")!!.amount())
+        assertTrue(dashboardTickDelay(snapshot, now + 5_000) in 1L..60_000L)
+    }
+
+    @Test fun elapsedRecoveryIsAnEstimateUntilTheNextFullSnapshot() {
+        for (label in listOf("理智", "无人机")) {
+            fun detail(value: Int, at: Long?) = dashboardDetail(
+                WidgetSnapshot("博士", listOf(WidgetMetric(label, value, 210, at)), 100), label, 200)
+            assertNull(detail(209, null))
+            assertEquals("预计已恢复，请刷新概览", detail(209, 199))
+            assertEquals(if (label == "理智") "理智已全部恢复" else "已完成", detail(210, 0))
+        }
+    }
+
+    @Test fun serverOffsetAndAdditionalMetricsSetTheNextMinuteBoundary() {
+        val now = 120_000L
+        val snapshot = WidgetSnapshot("博士", listOf(WidgetMetric("每日任务", 3, 10)), now, dataAt = now - 4_000)
+        assertEquals(4_000L, dashboardTickDelay(snapshot, now))
+        val recruit = WidgetMetric("公招刷新", 0, 3, now + 63_000)
+        assertEquals(3_000L, dashboardTickDelay(snapshot.copy(dashboardMetrics = listOf(recruit)), now))
+        val training = WidgetTraining(TrainingState.TRAINING, endsAt = now + 2_000)
+        assertEquals(2_000L, dashboardTickDelay(snapshot.copy(training = training), now))
+    }
+
     @Test fun screenshotWordingUsesAvailabilityAndShanghaiResetTimes() {
         val data = fixture()
         data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 1))
@@ -156,6 +209,12 @@ class DashboardTest {
         data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0).put("completeWorkTime", 1700000300))
         val waiting = ArknightsParser.snapshot(data, "000000001", 1700000000000)
         assertEquals("0小时5分钟后获取刷新次数", dashboardDetail(waiting, "公招刷新", waiting.fetchedAt))
+        val at = waiting.fetchedAt + 300_000
+        assertFalse(dashboardMetric(waiting, "公招刷新")!!.recruitRefreshExpired(at - 1))
+        assertTrue(dashboardMetric(waiting, "公招刷新")!!.recruitRefreshExpired(at))
+        assertEquals("请刷新概览查看剩余次数", dashboardDetail(waiting, "公招刷新", at))
+        assertEquals("请刷新概览查看剩余次数", dashboardDetail(waiting, "公招刷新", at + 60_000))
+        assertEquals("可进行公开招募标签刷新", dashboardDetail(snapshot, "公招刷新", at))
         data.getJSONObject("building").put("hire", JSONObject().put("refreshCount", 0))
         val none = ArknightsParser.snapshot(data, "000000001", 1700000000000)
         assertEquals("暂无刷新次数", dashboardDetail(none, "公招刷新", none.fetchedAt))

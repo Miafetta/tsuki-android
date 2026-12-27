@@ -171,6 +171,7 @@ internal fun AppUiVerification.verifyErrorMessages(host: MainActivity, folder: F
     // The initial automatic refresh uses the same controlled failure as the manual refresh.
     framesUntil(host) { notifications.size == 1 }
     capture(folder, "toast-error-inline-status")
+    runOnMainSync { check(!fixture.refreshSucceededFor(fixture.roles.single())) }
     check(notifications.size == 1)
     click("我的")
     frames(host)
@@ -213,4 +214,5 @@ internal fun AppUiVerification.verifyErrorMessages(host: MainActivity, folder: F
     click("刷新")
     frames(host)
     check(notifications.size == 2) { "A new refresh failure did not emit a message" }
+    runOnMainSync { check(!fixture.refreshSucceededFor(fixture.roles.single())) }
 }

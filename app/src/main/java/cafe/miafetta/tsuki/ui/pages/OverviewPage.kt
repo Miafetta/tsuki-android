@@ -19,6 +19,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import cafe.miafetta.tsuki.ui.components.PreviewFadeMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,14 +32,26 @@ import androidx.compose.ui.platform.testTag
 import cafe.miafetta.tsuki.core.*
 import top.yukonga.miuix.kmp.basic.*
 
-internal fun dataTime(snapshot: WidgetSnapshot?): String = syncAge(snapshot?.dataAt?.takeIf { snapshot.dataTimeKnown },
-    System.currentTimeMillis())
+@Composable
+internal fun rememberOverviewTime(snapshot: WidgetSnapshot?): State<Long> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(System.currentTimeMillis(), snapshot, lifecycle) {
+        if (snapshot == null) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                value = now
+                delay(dashboardTickDelay(snapshot, now))
+            }
+        }
+    }
+}
 
 internal fun LazyListScope.homePage(roles: List<UiRole>, selected: UiRole?, snapshot: WidgetSnapshot?,
     onSelect: (UiRole) -> Unit, onAccount: () -> Unit, failure: String = "",
     previews: WidgetPreviews? = null, portraits: (suspend (WidgetTraining, Boolean) -> ImageBitmap?)? = null,
-    game: String = Branding.GAME_ID, accountCount: Int = 0, onUpdateAccount: () -> Unit = onAccount) {
-    val now = System.currentTimeMillis()
+    game: String = Branding.GAME_ID, accountCount: Int = 0, onUpdateAccount: () -> Unit = onAccount,
+    now: Long = System.currentTimeMillis()) {
     if (selected == null) {
         // Accounts added before Endfield support list its roles only after the account is verified again.
         fadeItem("empty-guide:$game") {
@@ -51,7 +69,10 @@ internal fun LazyListScope.homePage(roles: List<UiRole>, selected: UiRole?, snap
         }
         return
     }
-    fadeItem("role:${selected.game}") { RoleCard(roles, selected, failure.ifEmpty { dataTime(snapshot) }, failure.isNotEmpty(), onSelect) }
+    fadeItem("role:${selected.game}") {
+        val status = failure.ifEmpty { syncAge(snapshot?.dataAt?.takeIf { snapshot.dataTimeKnown }, now) }
+        RoleCard(roles, selected, status, failure.isNotEmpty(), onSelect)
+    }
     if (selected.game == Branding.ENDFIELD_ID) {
         endfieldOverview(snapshot, now)
         return
@@ -67,8 +88,9 @@ internal fun LazyListScope.homePage(roles: List<UiRole>, selected: UiRole?, snap
         }
     }
     fadeItem("realtime-rows") { Card(Modifier.fillMaxWidth()) {
-        realtimeLabels.drop(2).forEach { label -> MetricRow(label, dashboardMetric(snapshot, label), dashboardDetail(snapshot,
-            label, now)) }
+        realtimeLabels.drop(2).forEach { label ->
+            MetricRow(label, dashboardRowMetric(snapshot, label, now), dashboardDetail(snapshot, label, now))
+        }
     } }
     fadeItem("building") { Column {
         TsukiSmallTitle("基建数据", Modifier.testTag("section-title:building"), spacingAbove = PageListSpacing)
@@ -76,8 +98,9 @@ internal fun LazyListScope.homePage(roles: List<UiRole>, selected: UiRole?, snap
             recoveryClock(dashboardMetric(snapshot, "无人机")?.recoveryAt, now))
     } }
     fadeItem("building-rows") { Card(Modifier.fillMaxWidth()) {
-        buildingLabels.drop(1).forEach { label -> MetricRow(label, dashboardMetric(snapshot, label), dashboardDetail(snapshot,
-            label, now)) }
+        buildingLabels.drop(1).forEach { label ->
+            MetricRow(label, dashboardRowMetric(snapshot, label, now), dashboardDetail(snapshot, label, now))
+        }
     } }
 }
 

@@ -58,7 +58,7 @@ internal fun AppScaffold(page: Int, modifier: Modifier = Modifier, canRefresh: B
     showRefresh: Boolean = canRefresh, onRefresh: () -> Unit = {},
     onNavigate: (Int) -> Unit = {}, onAdd: () -> Unit = {}, addButtonVisible: Boolean = true,
     blurEnabled: Boolean = true, active: Boolean = true, glassActive: Boolean = active, refreshing: Boolean = false,
-    appearanceIndex: Int? = null, scrollToAppearance: Boolean = false,
+    refreshSucceeded: Boolean = false, appearanceIndex: Int? = null, scrollToAppearance: Boolean = false,
     games: List<Pair<String, String>> = listOf(Branding.GAME_ID to Branding.GAME), selectedGameId: String = Branding.GAME_ID,
     onGameSelect: (String) -> Unit = {}, overlays: @Composable () -> Unit = {}, content: LazyListScope.(Int) -> Unit) {
     val currentPage by rememberUpdatedState(page)
@@ -102,7 +102,7 @@ internal fun AppScaffold(page: Int, modifier: Modifier = Modifier, canRefresh: B
     TsukiGlassHost(blurEnabled, glassActive) {
         AppScaffoldLayout(pager, lists, behaviors, destination, selectDestination, currentPage,
             modifier, canRefresh && !returningToTop, showRefresh, onRefresh, refreshFromTop, onAdd, addButtonVisible, refreshing,
-            games, selectedGameId, onGameSelect, overlays, content)
+            refreshSucceeded, games, selectedGameId, onGameSelect, overlays, content)
     }
 }
 
@@ -153,7 +153,8 @@ private fun AppScaffoldLayout(pager: PagerState, lists: List<LazyListState>, beh
     destination: Int, onDestination: (Int) -> Unit, currentPage: Int, modifier: Modifier,
     canRefresh: Boolean, showRefresh: Boolean, onRefresh: () -> Unit, refreshFromTop: () -> Unit,
     onAdd: () -> Unit, addButtonVisible: Boolean,
-    refreshing: Boolean, games: List<Pair<String, String>>, selectedGameId: String, onGameSelect: (String) -> Unit,
+    refreshing: Boolean, refreshSucceeded: Boolean, games: List<Pair<String, String>>, selectedGameId: String,
+    onGameSelect: (String) -> Unit,
     overlays: @Composable () -> Unit, content: LazyListScope.(Int) -> Unit) {
     val active = pager.currentPage
     val density = LocalDensity.current
@@ -180,7 +181,7 @@ private fun AppScaffoldLayout(pager: PagerState, lists: List<LazyListState>, beh
             .widthIn(max = 600.dp).fillMaxSize()) { padding ->
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().tsukiBackdrop().consumeWindowInsets(padding)) {
-                AppPager(pager, lists, behaviors, contentTop, navBottom, refreshing, canRefresh, onRefresh, content)
+                    AppPager(pager, lists, behaviors, contentTop, navBottom, refreshing, refreshSucceeded, canRefresh, onRefresh, content)
                 }
                 TsukiGlass({ glassScrollProgress(activeBehavior.state.collapsedFraction, activeList.firstVisibleItemIndex) },
                     status, Modifier.fillMaxWidth()
@@ -209,7 +210,7 @@ private fun AppScaffoldLayout(pager: PagerState, lists: List<LazyListState>, beh
 // the Me page's first section title, all at the same height.
 @Composable
 private fun AppPager(pager: PagerState, lists: List<LazyListState>, behaviors: List<ScrollBehavior>,
-    contentTop: Dp, navBottom: Dp, refreshing: Boolean, canRefresh: Boolean, onRefresh: () -> Unit,
+    contentTop: Dp, navBottom: Dp, refreshing: Boolean, refreshSucceeded: Boolean, canRefresh: Boolean, onRefresh: () -> Unit,
     content: LazyListScope.(Int) -> Unit) {
     // The swipe override pages on any sideways drag; the guard lets a page's tab row keep its own (PagerSwipeGuard).
     val swipeGuard = remember { PagerSwipeGuard() }
@@ -230,7 +231,9 @@ private fun AppPager(pager: PagerState, lists: List<LazyListState>, behaviors: L
         Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
         if (index == AppPage.OVERVIEW) PullToRefresh(isRefreshing = refreshing, onRefresh = { if (canRefresh) onRefresh() },
             topAppBarScrollBehavior = behaviors[0], contentPadding = PaddingValues(top = contentTop + GameChipSlot),
-            refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新", "刷新成功")) { ListContent() }
+            refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新", if (canRefresh && refreshSucceeded) "刷新成功" else "")) {
+            ListContent()
+        }
         else ListContent()
         }
     }

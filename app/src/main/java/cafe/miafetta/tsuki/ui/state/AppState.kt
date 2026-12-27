@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -33,6 +34,8 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
     var busy by mutableStateOf(false)
     var placing = false
     var refreshing by mutableStateOf(false)
+        private set
+    private var refreshedKey by mutableStateOf<String?>(null)
     var completedAction by mutableStateOf<String?>(null)
     val previewCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(8)
     var loaded by mutableStateOf(false)
@@ -131,6 +134,24 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         return ids.indices.map { i -> UiRole(ids[i], labels[i].substringBefore(" · "), roles[i], labels[i], providers[i]) }
     }
 
+    fun refreshSucceededFor(role: UiRole?) = role != null && refreshedKey == role.key && dataKey == role.key && data.failure == null
+
+    // A failed or superseded request may leave an older, valid snapshot on screen.
+    fun refreshDashboard(role: UiRole, reloadOverview: Boolean) {
+        if (refreshing) return
+        refreshing = true
+        refreshedKey = null
+        viewModelScope.launch {
+            try {
+                val result = dashboard(role, true)
+                if (reloadOverview) load()
+                if (dashboardRefreshSucceeded(result)) refreshedKey = role.key
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
     suspend fun dashboard(role: UiRole, refresh: Boolean = false): RoleData? {
         if (refreshingRole == role.key || !selections.allows(role.key)) return null
         val token = ++request
@@ -214,6 +235,8 @@ internal class AppState(context: Context, val notifier: UiNotifier = ToastUiNoti
         }
     }
 }
+
+internal fun dashboardRefreshSucceeded(result: RoleData?) = result?.snapshot != null && result.failure == null
 
 private fun parseAccounts(json: JSONObject): List<UiAccount> {
     val values = json.getJSONArray(Storage.ACCOUNTS)

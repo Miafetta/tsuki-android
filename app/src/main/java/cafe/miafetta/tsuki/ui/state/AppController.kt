@@ -89,14 +89,8 @@ internal class AppController(
     fun refresh(role: UiRole? = selected) {
         if (role == null || role !in state.roles) return
         if (state.refreshing || state.busy) return
-        state.refreshing = true
         state.error = ""
-        scope.launch {
-            try {
-                state.dashboard(role, true)
-                state.load()
-            } finally { state.refreshing = false }
-        }
+        state.refreshDashboard(role, reloadOverview = true)
     }
     // updating is the account opened from "更新 Cred"; its name is prefilled and its Cred is never read back.
     fun addAccount(updating: UiAccount? = null) {

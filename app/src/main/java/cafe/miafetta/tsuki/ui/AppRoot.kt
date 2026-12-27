@@ -19,6 +19,7 @@ import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandler
 import cafe.miafetta.tsuki.ui.state.AppController
 
 import cafe.miafetta.tsuki.ui.sheets.AppConfigSheet
+import cafe.miafetta.tsuki.ui.pages.rememberOverviewTime
 import cafe.miafetta.tsuki.ui.glass.rememberNavActive
 import cafe.miafetta.tsuki.ui.glass.rememberNavGlassActive
 import cafe.miafetta.tsuki.ui.theme.Branding
@@ -28,6 +29,9 @@ internal fun AppRoot(controller: AppController, activity: Activity, initialPage:
     configuringId: Int?, onConfigurationClosed: () -> Unit) = with(controller) {
     val active = rememberNavActive()
     val glassActive = rememberNavGlassActive()
+    val overviewTime = rememberOverviewTime(homeSnapshot.takeIf {
+        active && page == AppPage.OVERVIEW && configSheet is ConfigSheet.Closed
+    })
     PredictiveBackHandler(enabled = page != AppPage.OVERVIEW && nav.backStack.last() == AppRoute.Root &&
         configSheet is ConfigSheet.Closed &&
         confirmation == null && !permissionDialog, onProgress = { events -> events.collect {} },
@@ -35,7 +39,7 @@ internal fun AppRoot(controller: AppController, activity: Activity, initialPage:
     AppScaffold(page, modifier = Modifier.semantics { if (!active) hideFromAccessibility() },
         canRefresh = selected != null && !state.refreshing && !state.busy, showRefresh = selected != null,
         blurEnabled = blur, active = active, glassActive = glassActive, onRefresh = { controller.refresh() },
-        refreshing = state.refreshing,
+        refreshing = state.refreshing, refreshSucceeded = state.refreshSucceededFor(selected),
         scrollToAppearance = initialPage == AppPage.APPEARANCE,
         appearanceIndex = if (state.loaded) 1 + state.accounts.size.coerceAtLeast(1) else null,
         onNavigate = {
@@ -56,6 +60,6 @@ internal fun AppRoot(controller: AppController, activity: Activity, initialPage:
             AppConfigSheet(controller, activity, configuringId, active, onConfigurationClosed)
             AppDialogs(controller, activity, active)
         }) { visiblePage ->
-        appPages(visiblePage, controller, activity, blur)
+        appPages(visiblePage, controller, activity, blur, overviewTime.value)
     }
 }
